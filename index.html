@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1f4e79" />
+    <meta name="referrer" content="no-referrer" />
+    <title>CEDEARs — prueba técnica</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icono.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icono-192.png" />
+  </head>
+  <body>
+    <div id="aviso-version" class="aviso" hidden>
+      Hay una versión nueva de la app.
+      <button id="btn-actualizar-version" type="button">Actualizar</button>
+    </div>
+
+    <header>
+      <h1>CEDEARs <small>prueba técnica</small></h1>
+    </header>
+
+    <main>
+      <section id="estado-archivo" class="estado">
+        <h2>Archivo</h2>
+        <p id="archivo-soporte" class="error" hidden></p>
+        <p id="archivo-info"></p>
+        <p id="archivo-mensaje"></p>
+        <div class="botones">
+          <button id="btn-elegir" type="button">Elegir archivo</button>
+          <button id="btn-permitir" type="button" hidden>Permitir acceso</button>
+          <button id="btn-releer" type="button" hidden>Volver a leer</button>
+        </div>
+      </section>
+
+      <section id="estado-precios" class="estado">
+        <h2>Precios</h2>
+        <p id="precios-ccl"></p>
+        <p id="precios-info"></p>
+        <div id="precios-errores"></div>
+        <div class="botones">
+          <button id="btn-precios" type="button">Actualizar precios</button>
+        </div>
+      </section>
+
+      <section id="errores" hidden>
+        <h2>Errores en la planilla</h2>
+        <p>Se muestran igual los datos que se pudieron leer.</p>
+        <div class="tabla-envoltorio"><table id="tabla-errores"></table></div>
+      </section>
+
+      <section>
+        <h2>Catálogo</h2>
+        <div class="tabla-envoltorio"><table id="tabla-catalogo"></table></div>
+      </section>
+
+      <section>
+        <h2>Movimientos</h2>
+        <div class="tabla-envoltorio"><table id="tabla-movimientos"></table></div>
+      </section>
+    </main>
+
+    <footer id="pie"></footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
