@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+# Por las dudas: nunca subir planillas reales
+*.xlsx
+!ejemplo/*.xlsx

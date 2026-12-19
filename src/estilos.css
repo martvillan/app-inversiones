@@ -1,0 +1,41 @@
+[hidden] { display: none !important; }
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #1a1a1a;
+  background: #f6f7f9;
+  line-height: 1.4;
+}
+body { margin: 0; }
+header { background: #1f4e79; color: #fff; padding: 0.6rem 1rem; }
+header h1 { margin: 0; font-size: 1.2rem; }
+header small { font-weight: normal; opacity: 0.8; font-size: 0.8rem; }
+main { padding: 0.5rem 0.75rem 2rem; max-width: 1200px; margin: 0 auto; }
+section { margin: 0.75rem 0; }
+h2 { font-size: 1.05rem; margin: 0.5rem 0; }
+.estado { background: #fff; border: 1px solid #d8dde3; border-radius: 6px; padding: 0.25rem 0.75rem 0.6rem; }
+.estado p { margin: 0.3rem 0; }
+.botones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
+button {
+  font: inherit; padding: 0.5rem 0.9rem; border-radius: 5px; border: 1px solid #1f4e79;
+  background: #1f4e79; color: #fff; cursor: pointer; min-height: 2.5rem;
+}
+button.secundario { background: #fff; color: #1f4e79; }
+button:disabled { opacity: 0.5; cursor: default; }
+.error { color: #a40000; }
+.aviso-viejo { color: #8a5a00; font-weight: 600; }
+.ok { color: #1d6b2c; }
+.tenue { color: #666; font-size: 0.9em; }
+.aviso {
+  position: sticky; top: 0; z-index: 10; background: #fff4c2; border-bottom: 1px solid #e0c650;
+  padding: 0.5rem 1rem; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;
+}
+.tabla-envoltorio { overflow-x: auto; background: #fff; border: 1px solid #d8dde3; border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { padding: 0.35rem 0.5rem; border-bottom: 1px solid #eceff2; text-align: left; white-space: nowrap; }
+th { background: #eef2f6; position: sticky; top: 0; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.con-error td { background: #fdecec; }
+td.sin-precio { color: #a40000; font-style: italic; }
+ul.errores { margin: 0.3rem 0; padding-left: 1.2rem; }
+ul.errores li { color: #a40000; word-break: break-word; }
+footer { color: #777; font-size: 0.8rem; text-align: center; padding: 1rem; }
