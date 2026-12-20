@@ -1,0 +1,111 @@
+// Pruebas en Chromium real con la app compilada: el mismo camino de código
+// que en el celular (read-excel-file + fflate en su versión de navegador,
+// con la CSP del sitio).
+import { readFileSync } from 'node:fs'
+import { expect, test, type Page } from '@playwright/test'
+import { planillaGrande } from '../generar'
+
+const GOOGLE = 'ejemplo/google-sheets-android.xlsx'
+
+/** Corta los servicios externos: estas pruebas son solo de lectura del archivo. */
+async function prepararPagina(page: Page, conAPI: boolean, bytes?: Uint8Array) {
+  await page.route(/dolarapi|data912|\/api\/precios/, (r) => r.abort())
+  const errores: string[] = []
+  page.on('pageerror', (e) => errores.push(String(e)))
+  page.on('console', (m) => {
+    if (/Content Security Policy|violates/.test(m.text())) errores.push(m.text())
+  })
+  if (conAPI) {
+    // showOpenFilePicker simulado con un archivo real del OPFS: el handle es un
+    // FileSystemFileHandle de verdad (se guarda en IndexedDB y se relee).
+    await page.exposeFunction('__bytesPlanilla', () => Array.from(bytes ?? readFileSync(GOOGLE)))
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>
+      w.showOpenFilePicker = async () => {
+        const dir = await navigator.storage.getDirectory()
+        const h = await dir.getFileHandle('planilla.xlsx', { create: true })
+        const esc = await h.createWritable()
+        await esc.write(new Uint8Array(await (w.__bytesPlanilla as () => Promise<number[]>)()))
+        await esc.close()
+        return [h]
+      }
+    })
+  } else {
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showOpenFilePicker
+      delete (Window.prototype as unknown as Record<string, unknown>).showOpenFilePicker
+    })
+  }
+  return errores
+}
+
+async function elegir(page: Page, conAPI: boolean, archivo: { name: string; buffer: Buffer } | string = GOOGLE) {
+  if (conAPI) return page.click('#btn-elegir')
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir')])
+  await selector.setFiles(typeof archivo === 'string' ? archivo : { ...archivo, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+}
+
+// Cada prueba corre en escritorio y en Android (Pixel 7): ver playwright.config.ts.
+for (const conAPI of [true, false]) {
+  const camino = conAPI ? 'con showOpenFilePicker' : 'con <input type="file">'
+
+  test(`lee la planilla de Google Sheets ${camino}`, async ({ page }) => {
+    const errores = await prepararPagina(page, conAPI)
+    await page.goto('/')
+    await elegir(page, conAPI)
+    await expect(page.locator('#archivo-mensaje')).toHaveText(
+      'Leído correctamente (9 movimientos, 5 papeles en el catálogo).',
+    )
+    await expect(page.locator('#diagnostico')).toBeHidden()
+    await expect(page.locator('#errores')).toBeHidden()
+    await expect(page.locator('#tabla-movimientos tbody tr')).toHaveCount(9)
+    expect(errores).toEqual([])
+  })
+
+  test(`lee una planilla con una hoja de más de 512 KB ${camino}`, async ({ page }) => {
+    const grande = planillaGrande()
+    const errores = await prepararPagina(page, conAPI, grande)
+    await page.goto('/')
+    await elegir(page, conAPI, { name: 'grande.xlsx', buffer: Buffer.from(grande) })
+    await expect(page.locator('#archivo-mensaje')).toHaveText(
+      'Leído correctamente (6000 movimientos, 5 papeles en el catálogo).',
+      { timeout: 20_000 },
+    )
+    expect(errores).toEqual([])
+  })
+}
+
+test('un archivo dañado muestra el diagnóstico con la causa y la verificación del zip', async ({ page }) => {
+  const errores = await prepararPagina(page, false)
+  await page.goto('/')
+  const cortado = readFileSync(GOOGLE).subarray(0, 4000)
+  await elegir(page, false, { name: 'cortado.xlsx', buffer: cortado })
+  await expect(page.locator('#diagnostico')).toBeVisible()
+  const diag = await page.locator('#diagnostico-texto').innerText()
+  expect(diag).toContain('Tamaño: 4.000 bytes')
+  expect(diag).toMatch(/SHA-256: [0-9a-f]{64}/)
+  expect(diag).toMatch(/Zip \(lector nativo\): FALLA/)
+  expect(diag).toMatch(/Error: .*Couldn't unzip.*causa/)
+  expect(errores).toEqual([])
+})
+
+test('"Permitir acceso" lee el archivo sin tocar "Volver a leer"', async ({ page }) => {
+  await prepararPagina(page, true)
+  await page.goto('/')
+  await elegir(page, true)
+  await expect(page.locator('#archivo-mensaje')).toContainText('Leído correctamente')
+
+  // Al reabrir, el navegador pide confirmar el permiso (como en Android).
+  await page.addInitScript(() => {
+    const P = FileSystemHandle.prototype as unknown as Record<string, unknown>
+    let concedido = false
+    P.queryPermission = async () => (concedido ? 'granted' : 'prompt')
+    P.requestPermission = async () => ((concedido = true), 'granted')
+  })
+  await page.reload()
+  await expect(page.locator('#btn-permitir')).toBeVisible()
+  await expect(page.locator('#archivo-info')).toContainText('Mostrando la copia guardada')
+  await page.click('#btn-permitir')
+  await expect(page.locator('#archivo-mensaje')).toHaveText('Leído correctamente (9 movimientos, 5 papeles en el catálogo).')
+  await expect(page.locator('#btn-permitir')).toBeHidden()
+})

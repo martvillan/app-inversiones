@@ -33,7 +33,8 @@ Ejemplos con datos **inventados**: `ejemplo/cartera-ejemplo.xlsx` y
 ```
 index.html, src/          app (Vite + TypeScript)
   planilla.ts             validación (funciones puras, con pruebas)
-  xlsx.ts                 lectura con read-excel-file
+  xlsx.ts                 lectura con read-excel-file (y respaldo si no puede descomprimir)
+  zip.ts                  lector de zip de respaldo (descompresor nativo del navegador, CRC)
   archivo.ts              File System Access API, <input type="file"> + IndexedDB
   diagnostico.ts          diagnóstico de lecturas fallidas (sin contenido)
   precios.ts              Finnhub (/api/precios), data912, DolarApi
@@ -47,7 +48,10 @@ tests/                    pruebas (Vitest)
 ## Comandos
 
 - `npm ci` — instala dependencias (versiones fijas en `package-lock.json`).
-- `npm test` — pruebas.
+- `npm test` — pruebas unitarias (Vitest; usan la versión de navegador de fflate).
+- `npm run test:navegador` — compila y prueba la app real en Chromium (Playwright),
+  en escritorio y con emulación de Android. Si Chromium no está en la ruta de
+  Playwright, indicarla con `CHROMIUM_PATH`.
 - `npm run build` — compila a `dist/` (lo que publica Cloudflare Pages).
 
 Cloudflare Pages: comando de build `npm run build`, directorio de salida `dist`.

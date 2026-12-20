@@ -7,3 +7,5 @@ dist/
 # Por las dudas: nunca subir planillas reales
 *.xlsx
 !ejemplo/*.xlsx
+test-results/
+playwright-report/

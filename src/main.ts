@@ -121,8 +121,18 @@ async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>
     const nueva = await lecturaNueva()
     lectura = nueva
     lecturaEsDeAhora = true
-    ocultarDiagnostico()
-    mensajeArchivo(`Leído correctamente (${nueva.datos.movimientos.length} movimientos, ${nueva.datos.catalogo.length} papeles en el catálogo).`, 'ok')
+    const resumen = `${nueva.datos.movimientos.length} movimientos, ${nueva.datos.catalogo.length} papeles en el catálogo`
+    if (nueva.diagnosticoRespaldo) {
+      mensajeArchivo(
+        `Leído correctamente con el lector de respaldo (${resumen}). read-excel-file no pudo descomprimirlo: ` +
+          'copiá el diagnóstico y pasalo para corregir la causa.',
+        'aviso-viejo',
+      )
+      mostrarDiagnostico(nueva.diagnosticoRespaldo)
+    } else {
+      ocultarDiagnostico()
+      mensajeArchivo(`Leído correctamente (${resumen}).`, 'ok')
+    }
     pintarTodo()
     actualizarPreciosSiHaceFalta()
   } catch (e) {

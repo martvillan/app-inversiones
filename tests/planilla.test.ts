@@ -47,7 +47,7 @@ it('mediana', () => {
 
 describe('planilla de ejemplo', () => {
   it('se lee sin errores', async () => {
-    const d = procesarPlanilla(await leerHojas(bytes('ejemplo/cartera-ejemplo.xlsx')))
+    const d = procesarPlanilla((await leerHojas(bytes('ejemplo/cartera-ejemplo.xlsx'))).hojas)
     expect(d.errores).toEqual([])
     expect(d.catalogo.map((c) => c.ticker)).toEqual(['AAPL', 'KO', 'MSFT', 'VIST', 'BRK.B'])
     expect(d.movimientos).toHaveLength(6)
@@ -58,7 +58,7 @@ describe('planilla de ejemplo', () => {
   })
 
   it('reporta cada error con hoja, fila y columna', async () => {
-    const d = procesarPlanilla(await leerHojas(bytes('ejemplo/cartera-ejemplo-con-errores.xlsx')))
+    const d = procesarPlanilla((await leerHojas(bytes('ejemplo/cartera-ejemplo-con-errores.xlsx'))).hojas)
     const e = d.errores.map((x) => `${x.hoja}|${x.fila}|${x.columna}`)
     expect(e).toContain('Movimientos|8|A (Fecha)')
     expect(e).toContain('Movimientos|9|C (Ticker)')
@@ -109,7 +109,7 @@ describe('planilla editada con Google Sheets para Android', () => {
   })
 
   it('la lee la librería actual sin errores', async () => {
-    const d = procesarPlanilla(await leerHojas(bytes(ruta)))
+    const d = procesarPlanilla((await leerHojas(bytes(ruta))).hojas)
     expect(d.errores).toEqual([])
     expect(d.movimientos).toHaveLength(9)
     expect(d.catalogo.map((c) => c.ticker)).toEqual(['AAPL', 'MSFT', 'KO', 'SPY', 'MELI'])

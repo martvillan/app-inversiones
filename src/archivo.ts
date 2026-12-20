@@ -3,7 +3,8 @@
 import * as db from './db'
 import { diagnosticar } from './diagnostico'
 import { procesarPlanilla, type DatosPlanilla } from './planilla'
-import { leerHojas } from './xlsx'
+import { descripcion, ErrorXlsx, leerHojas, type Lector } from './xlsx'
+import { leerZip } from './zip'
 
 /** Error de lectura con el diagnóstico para mostrar y copiar. */
 export class ErrorLectura extends Error {
@@ -11,7 +12,7 @@ export class ErrorLectura extends Error {
     readonly original: unknown,
     readonly diagnostico: string,
   ) {
-    super(original instanceof Error || original instanceof DOMException ? `${original.name}: ${original.message}` : String(original))
+    super(original instanceof ErrorXlsx ? original.message : descripcion(original))
     this.name = 'ErrorLectura'
   }
 }
@@ -26,6 +27,10 @@ export interface LecturaGuardada {
   /** Fecha de modificación del archivo según el sistema (ms). */
   modificadoEn: number
   datos: DatosPlanilla
+  /** Qué camino leyó el archivo (las lecturas viejas no lo tienen). */
+  lector?: Lector
+  /** Si se usó el respaldo: diagnóstico del primer intento fallido. */
+  diagnosticoRespaldo?: string
 }
 
 export type EstadoPermiso = 'concedido' | 'hay-que-pedir' | 'denegado' | 'sin-archivo'
@@ -95,20 +100,65 @@ export async function leerArchivo(h: FileSystemFileHandle): Promise<LecturaGuard
 export async function procesarArchivo(archivo: File): Promise<LecturaGuardada> {
   let bytes: Uint8Array | null = null
   let datos: DatosPlanilla
+  let lector: Lector
+  let diagnosticoRespaldo: string | undefined
   try {
     bytes = new Uint8Array(await archivo.arrayBuffer())
-    datos = procesarPlanilla(await leerHojas(bytes))
+    const r = await conLimiteDeTiempo(leerHojas(bytes), LIMITE_LECTURA_MS)
+    datos = procesarPlanilla(r.hojas)
+    lector = r.lector
+    if (r.lector !== 'read-excel-file') {
+      diagnosticoRespaldo = await diagnosticoCompleto(archivo, bytes, r.errorPrimerIntento)
+    }
   } catch (e) {
-    throw new ErrorLectura(e, diagnosticar(archivo, bytes, e, navigator.userAgent, Date.now()))
+    throw new ErrorLectura(e, await diagnosticoCompleto(archivo, bytes, e))
   }
   const lectura: LecturaGuardada = {
     nombreArchivo: archivo.name,
     leidoEn: Date.now(),
     modificadoEn: archivo.lastModified,
     datos,
+    lector,
+    diagnosticoRespaldo,
   }
   await db.guardar(CLAVE_DATOS, lectura)
   return lectura
+}
+
+const LIMITE_LECTURA_MS = 30_000
+
+/** Para que una lectura colgada termine en un error con diagnóstico. */
+function conLimiteDeTiempo<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`la lectura no terminó en ${ms / 1000} s`)), ms)
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e)),
+    )
+  })
+}
+
+/** Diagnóstico con SHA-256 y verificación del zip con el lector nativo. */
+async function diagnosticoCompleto(archivo: File, bytes: Uint8Array | null, error: unknown): Promise<string> {
+  let sha256: string | undefined
+  let zip: string | undefined
+  if (bytes) {
+    try {
+      const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource))
+      sha256 = Array.from(h, (b) => b.toString(16).padStart(2, '0')).join('')
+    } catch (e) {
+      sha256 = `no disponible (${descripcion(e)})`
+    }
+    if (error instanceof ErrorXlsx) zip = `FALLA — ${descripcion(error.respaldo)}`
+    else {
+      try {
+        zip = `OK, ${(await leerZip(bytes)).length} entradas, tamaños y CRC correctos`
+      } catch (e) {
+        zip = `FALLA — ${descripcion(e)}`
+      }
+    }
+  }
+  return diagnosticar(archivo, bytes, error, navigator.userAgent, Date.now(), { sha256, zip })
 }
 
 export async function ultimaLectura(): Promise<LecturaGuardada | undefined> {
