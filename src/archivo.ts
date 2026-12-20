@@ -1,8 +1,20 @@
 // Acceso al .xlsx con la File System Access API, SOLO LECTURA.
 // La app nunca pide permiso de escritura ni escribe en el archivo.
 import * as db from './db'
+import { diagnosticar } from './diagnostico'
 import { procesarPlanilla, type DatosPlanilla } from './planilla'
 import { leerHojas } from './xlsx'
+
+/** Error de lectura con el diagnóstico para mostrar y copiar. */
+export class ErrorLectura extends Error {
+  constructor(
+    readonly original: unknown,
+    readonly diagnostico: string,
+  ) {
+    super(original instanceof Error || original instanceof DOMException ? `${original.name}: ${original.message}` : String(original))
+    this.name = 'ErrorLectura'
+  }
+}
 
 const CLAVE_HANDLE = 'archivo-handle'
 const CLAVE_DATOS = 'archivo-datos'
@@ -63,14 +75,37 @@ export async function pedirPermiso(h: FileSystemFileHandle): Promise<EstadoPermi
   return p === 'granted' ? 'concedido' : p === 'prompt' ? 'hay-que-pedir' : 'denegado'
 }
 
+/** Lee un archivo con el handle guardado (navegadores con showOpenFilePicker). */
 export async function leerArchivo(h: FileSystemFileHandle): Promise<LecturaGuardada> {
-  const archivo = await h.getFile()
-  const hojas = await leerHojas(archivo)
+  let archivo: File
+  try {
+    archivo = await h.getFile()
+  } catch (e) {
+    throw new ErrorLectura(e, diagnosticar(null, null, e, navigator.userAgent, Date.now()))
+  }
+  return procesarArchivo(archivo)
+}
+
+/**
+ * Lee, valida y guarda la copia en IndexedDB. Lo usan los dos caminos:
+ * el handle guardado y el <input type="file"> de los demás navegadores.
+ * Los bytes se leen una sola vez, así el diagnóstico describe
+ * exactamente lo que recibió la librería.
+ */
+export async function procesarArchivo(archivo: File): Promise<LecturaGuardada> {
+  let bytes: Uint8Array | null = null
+  let datos: DatosPlanilla
+  try {
+    bytes = new Uint8Array(await archivo.arrayBuffer())
+    datos = procesarPlanilla(await leerHojas(bytes))
+  } catch (e) {
+    throw new ErrorLectura(e, diagnosticar(archivo, bytes, e, navigator.userAgent, Date.now()))
+  }
   const lectura: LecturaGuardada = {
     nombreArchivo: archivo.name,
     leidoEn: Date.now(),
     modificadoEn: archivo.lastModified,
-    datos: procesarPlanilla(hojas),
+    datos,
   }
   await db.guardar(CLAVE_DATOS, lectura)
   return lectura

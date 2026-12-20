@@ -39,3 +39,8 @@ td.sin-precio { color: #a40000; font-style: italic; }
 ul.errores { margin: 0.3rem 0; padding-left: 1.2rem; }
 ul.errores li { color: #a40000; word-break: break-word; }
 footer { color: #777; font-size: 0.8rem; text-align: center; padding: 1rem; }
+#diagnostico { margin: 0.4rem 0; }
+#diagnostico pre {
+  background: #f3f3f3; border: 1px solid #d8dde3; border-radius: 4px; padding: 0.5rem;
+  white-space: pre-wrap; word-break: break-all; font-size: 0.8rem; user-select: text; margin: 0.3rem 0;
+}

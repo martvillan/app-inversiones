@@ -72,8 +72,8 @@ function pintarEstadoArchivo() {
   } else {
     info.textContent = 'Todavía no se leyó ningún archivo.'
   }
-  $('btn-releer').hidden = !handle
-  $('btn-elegir').textContent = handle ? 'Elegir otro archivo' : 'Elegir archivo'
+  $('btn-releer').hidden = !handle || !archivo.soportaAPI()
+  $('btn-elegir').textContent = handle || (!archivo.soportaAPI() && lectura) ? 'Elegir otro archivo' : 'Elegir archivo'
 }
 
 async function intentarLeer(origen: 'inicio' | 'volver' | 'boton' | 'elegido') {
@@ -82,7 +82,10 @@ async function intentarLeer(origen: 'inicio' | 'volver' | 'boton' | 'elegido') {
   ultimoIntentoLectura = Date.now()
   const btnPermitir = $('btn-permitir')
   btnPermitir.hidden = true
-  if (!archivo.soportaAPI()) return
+  if (!archivo.soportaAPI()) {
+    if (origen === 'inicio' && !lectura) mensajeArchivo('Elegí la planilla .xlsx con el botón "Elegir archivo".')
+    return
+  }
   handle ??= await archivo.handleGuardado()
   pintarEstadoArchivo()
   if (!handle) {
@@ -105,20 +108,61 @@ async function intentarLeer(origen: 'inicio' | 'volver' | 'boton' | 'elegido') {
     mensajeArchivo(`El acceso a "${handle.name}" está denegado. Elegí el archivo de nuevo.`, 'error')
     return
   }
+  const h = handle
+  await leer(h.name, () => archivo.leerArchivo(h))
+}
+
+/** Lectura común a los dos caminos (handle guardado o <input type="file">). */
+async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>) {
+  if (leyendo) return
   leyendo = true
   mensajeArchivo('Leyendo…')
   try {
-    const nueva = await archivo.leerArchivo(handle)
+    const nueva = await lecturaNueva()
     lectura = nueva
     lecturaEsDeAhora = true
+    ocultarDiagnostico()
     mensajeArchivo(`Leído correctamente (${nueva.datos.movimientos.length} movimientos, ${nueva.datos.catalogo.length} papeles en el catálogo).`, 'ok')
     pintarTodo()
     actualizarPreciosSiHaceFalta()
   } catch (e) {
-    mensajeArchivo(`No se pudo leer "${handle.name}": ${textoError(e)}. Se muestran los últimos datos leídos.`, 'error')
+    const detalle = e instanceof archivo.ErrorLectura ? e.message : textoError(e)
+    mensajeArchivo(`No se pudo leer "${nombre}": ${detalle}. Se muestran los últimos datos leídos.`, 'error')
+    if (e instanceof archivo.ErrorLectura) mostrarDiagnostico(e.diagnostico)
   } finally {
     leyendo = false
     pintarEstadoArchivo()
+  }
+}
+
+// ---------- diagnóstico ----------
+
+function mostrarDiagnostico(texto: string) {
+  $('diagnostico-texto').textContent = texto
+  $('diagnostico-copiado').textContent = ''
+  $('diagnostico').hidden = false
+}
+
+function ocultarDiagnostico() {
+  $('diagnostico').hidden = true
+  $('diagnostico-texto').textContent = ''
+}
+
+async function copiarDiagnostico() {
+  const pre = $('diagnostico-texto')
+  const aviso = $('diagnostico-copiado')
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('portapapeles no disponible')
+    await navigator.clipboard.writeText(pre.textContent ?? '')
+    aviso.textContent = 'Copiado.'
+  } catch {
+    // Sin portapapeles: dejar el texto seleccionado para copiarlo a mano.
+    const sel = window.getSelection()
+    const rango = document.createRange()
+    rango.selectNodeContents(pre)
+    sel?.removeAllRanges()
+    sel?.addRange(rango)
+    aviso.textContent = 'No se pudo copiar solo: el texto quedó seleccionado, copialo a mano.'
   }
 }
 
@@ -301,14 +345,17 @@ async function iniciar() {
     if (v) pie.textContent += ` Versión ${v}.`
   })
 
-  if (!archivo.soportaAPI()) {
-    const p = $('archivo-soporte')
-    p.hidden = false
-    p.textContent =
-      'Este navegador no soporta la File System Access API (showOpenFilePicker), así que no puede abrir ni recordar el archivo. ' +
-      'Usá Chrome actualizado en Android o en Windows.'
-    $<HTMLButtonElement>('btn-elegir').disabled = true
-  }
+  // Sin showOpenFilePicker (Firefox, etc.): <input type="file"> común.
+  // No se puede recordar el archivo: cada lectura se hace eligiéndolo.
+  const conAPI = archivo.soportaAPI()
+  $('archivo-aviso-navegador').hidden = conAPI
+  const input = $<HTMLInputElement>('input-archivo')
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0]
+    input.value = '' // permite volver a elegir el mismo archivo después de editarlo
+    if (file) await leer(file.name, () => archivo.procesarArchivo(file))
+  })
+  $('btn-copiar-diagnostico').addEventListener('click', () => copiarDiagnostico())
 
   // Mostrar enseguida lo último guardado.
   try {
@@ -320,6 +367,10 @@ async function iniciar() {
   pintarTodo()
 
   $('btn-elegir').addEventListener('click', async () => {
+    if (!conAPI) {
+      input.click()
+      return
+    }
     try {
       const h = await archivo.elegirArchivo()
       if (!h) return

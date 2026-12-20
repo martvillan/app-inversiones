@@ -4,7 +4,7 @@ import { letraColumna, parsearFecha, parsearNumero, procesarPlanilla, type Hoja 
 import { leerHojas } from '../src/xlsx'
 import { mediana } from '../src/precios'
 
-const blob = (ruta: string) => new Blob([readFileSync(ruta)])
+const bytes = (ruta: string) => new Uint8Array(readFileSync(ruta))
 
 describe('parsearFecha', () => {
   it('lee Date de Excel (medianoche UTC) sin correrse de día', () => {
@@ -47,7 +47,7 @@ it('mediana', () => {
 
 describe('planilla de ejemplo', () => {
   it('se lee sin errores', async () => {
-    const d = procesarPlanilla(await leerHojas(blob('ejemplo/cartera-ejemplo.xlsx')))
+    const d = procesarPlanilla(await leerHojas(bytes('ejemplo/cartera-ejemplo.xlsx')))
     expect(d.errores).toEqual([])
     expect(d.catalogo.map((c) => c.ticker)).toEqual(['AAPL', 'KO', 'MSFT', 'VIST', 'BRK.B'])
     expect(d.movimientos).toHaveLength(6)
@@ -58,7 +58,7 @@ describe('planilla de ejemplo', () => {
   })
 
   it('reporta cada error con hoja, fila y columna', async () => {
-    const d = procesarPlanilla(await leerHojas(blob('ejemplo/cartera-ejemplo-con-errores.xlsx')))
+    const d = procesarPlanilla(await leerHojas(bytes('ejemplo/cartera-ejemplo-con-errores.xlsx')))
     const e = d.errores.map((x) => `${x.hoja}|${x.fila}|${x.columna}`)
     expect(e).toContain('Movimientos|8|A (Fecha)')
     expect(e).toContain('Movimientos|9|C (Ticker)')
@@ -89,4 +89,31 @@ it('avisa si faltan hojas o columnas', () => {
   const d = procesarPlanilla(hojas)
   expect(d.errores.map((e) => e.mensaje).join(' ')).toMatch(/No existe la hoja "Catálogo"/)
   expect(d.errores.map((e) => e.mensaje).join(' ')).toMatch(/Faltan columnas.*Operación/)
+})
+
+describe('planilla editada con Google Sheets para Android', () => {
+  const ruta = 'ejemplo/google-sheets-android.xlsx'
+
+  it('tiene el formato de Google Sheets (flag 0x0808 y [Content_Types].xml al final)', () => {
+    const b = readFileSync(ruta)
+    // Encabezado local de la primera entrada: firma PK\x03\x04 y flag en el byte 6.
+    expect(b.readUInt32LE(0)).toBe(0x04034b50)
+    expect(b.readUInt16LE(6)).toBe(0x0808)
+    // En el directorio central, [Content_Types].xml es la última entrada.
+    const nombres: string[] = []
+    for (let i = b.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); i >= 0; i = b.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), i + 4)) {
+      const largo = b.readUInt16LE(i + 28)
+      nombres.push(b.subarray(i + 46, i + 46 + largo).toString('utf8'))
+    }
+    expect(nombres.at(-1)).toBe('[Content_Types].xml')
+  })
+
+  it('la lee la librería actual sin errores', async () => {
+    const d = procesarPlanilla(await leerHojas(bytes(ruta)))
+    expect(d.errores).toEqual([])
+    expect(d.movimientos).toHaveLength(9)
+    expect(d.catalogo.map((c) => c.ticker)).toEqual(['AAPL', 'MSFT', 'KO', 'SPY', 'MELI'])
+    expect(d.movimientos[0]).toMatchObject({ fecha: '2025-03-10', operacion: 'Compra', ticker: 'AAPL', cantidad: 20 })
+    expect(d.movimientos[7]).toMatchObject({ operacion: 'Dividendo', moneda: 'USD', montoUSD: 4.2 })
+  })
 })
