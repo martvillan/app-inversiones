@@ -23,9 +23,21 @@
     <main>
       <section id="estado-archivo" class="estado">
         <h2>Archivo</h2>
-        <p id="archivo-soporte" class="error" hidden></p>
+        <p id="archivo-aviso-navegador" class="aviso-viejo" hidden>En este navegador hay que elegir el archivo cada vez.</p>
         <p id="archivo-info"></p>
         <p id="archivo-mensaje"></p>
+        <div id="diagnostico" hidden>
+          <p>Diagnóstico (no incluye datos de la planilla):</p>
+          <pre id="diagnostico-texto"></pre>
+          <button id="btn-copiar-diagnostico" type="button" class="secundario">Copiar diagnóstico</button>
+          <span id="diagnostico-copiado" class="tenue"></span>
+        </div>
+        <input
+          id="input-archivo"
+          type="file"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          hidden
+        />
         <div class="botones">
           <button id="btn-elegir" type="button">Elegir archivo</button>
           <button id="btn-permitir" type="button" hidden>Permitir acceso</button>

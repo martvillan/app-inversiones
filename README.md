@@ -6,6 +6,10 @@ de Android y de Windows (1) la lectura del archivo local y (2) las fuentes de pr
 
 - La app **nunca escribe** en el archivo: lo abre con `showOpenFilePicker` y pide
   permiso solo de lectura (`mode: 'read'`).
+- En navegadores sin `showOpenFilePicker` (Firefox, etc.) usa un `<input type="file">`:
+  el archivo hay que elegirlo en cada lectura, y se muestra la copia guardada de la última.
+- Si una lectura falla, muestra un diagnóstico copiable (nombre, tipo, tamaño, fecha de
+  modificación, primeros 16 bytes, error y navegador), sin nada del contenido.
 - Los datos leídos, el acceso al archivo (handle) y los últimos precios quedan en
   IndexedDB **de este navegador**. No se envían a ningún lado.
 - A los servicios de precios solo se les mandan tickers del Catálogo. Nada de la
@@ -21,7 +25,8 @@ de Android y de Windows (1) la lectura del archivo local y (2) las fuentes de pr
 | `Catálogo` | Ticker (de EE.UU.), Empresa, Sector, País, Ratio |
 
 Ejemplos con datos **inventados**: `ejemplo/cartera-ejemplo.xlsx` y
-`ejemplo/cartera-ejemplo-con-errores.xlsx` (generados con `scripts/ejemplo.py`).
+`ejemplo/cartera-ejemplo-con-errores.xlsx` (generados con `scripts/ejemplo.py`), y
+`ejemplo/google-sheets-android.xlsx` (editada con Google Sheets para Android).
 
 ## Estructura
 
@@ -29,7 +34,8 @@ Ejemplos con datos **inventados**: `ejemplo/cartera-ejemplo.xlsx` y
 index.html, src/          app (Vite + TypeScript)
   planilla.ts             validación (funciones puras, con pruebas)
   xlsx.ts                 lectura con read-excel-file
-  archivo.ts              File System Access API + IndexedDB
+  archivo.ts              File System Access API, <input type="file"> + IndexedDB
+  diagnostico.ts          diagnóstico de lecturas fallidas (sin contenido)
   precios.ts              Finnhub (/api/precios), data912, DolarApi
   actualizacion.ts        service worker y aviso de versión nueva
   sw-template.js          service worker (se completa en el build)
