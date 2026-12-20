@@ -21,7 +21,17 @@ describe('diagnosticar', () => {
     expect(t).toContain('Navegador: NavegadorDePrueba/1.0')
     // Nada del contenido de la planilla.
     expect(t).not.toMatch(/AAPL|Movimientos|Catálogo/)
-    expect(t.split('\n')).toHaveLength(9)
+    expect(t).toMatch(/Últimos 16 bytes: (?:[0-9A-F]{2} ){15}[0-9A-F]{2}\n/)
+    expect(t.split('\n')).toHaveLength(10)
+  })
+
+  it('incluye SHA-256, la verificación del zip y la causa encadenada del error', () => {
+    const causa = Object.assign(new Error('invalid zip data'), { code: 13 })
+    const e = Object.assign(new Error("Couldn't unzip `.xlsx` file contents", { cause: causa }), { name: 'InvalidInputError', code: 'INVALID_ZIP' })
+    const t = diagnosticar(archivo, new Uint8Array(20), e, 'N', ahora, { sha256: 'abc123', zip: 'OK, 15 entradas' })
+    expect(t).toContain('SHA-256: abc123')
+    expect(t).toContain('Zip (lector nativo): OK, 15 entradas')
+    expect(t).toContain("Error: InvalidInputError: Couldn't unzip `.xlsx` file contents [code INVALID_ZIP] ← causa: Error: invalid zip data [code 13]")
   })
 
   it('marca si los bytes leídos no coinciden con el tamaño', () => {
