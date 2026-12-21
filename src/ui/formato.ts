@@ -26,18 +26,26 @@ export function convertir(usd: number | null, fecha: string | null = null): numb
 
 export const prefijo = () => (prefs.moneda === 'USD' ? 'u$s ' : '$ ')
 
-/** u$s 1.234 / $ 1.234.567, con signo opcional. */
+/** Por debajo de esto, un monto se muestra como cero: medio centavo en u$s, medio peso en $. */
+const umbral = () => (prefs.moneda === 'USD' ? 0.005 : 0.5)
+
+/** Valor absoluto con el formato de la moneda: u$s con centavos, $ sin decimales. */
+function absoluto(x: number): string {
+  return prefs.moneda === 'USD' ? N2.format(Math.round(Math.abs(x) * 100) / 100) : N0.format(Math.round(Math.abs(x)))
+}
+
+/** u$s 1.234,56 / $ 1.234.567, con signo opcional. */
 export function dinero(usd: number | null, signo = false, fecha: string | null = null): string {
   const x = convertir(usd, fecha)
   if (x === null) return SIN_DATOS
-  const s = x < -0.5 ? '−' : signo && x > 0.5 ? '+' : ''
-  return s + prefijo() + N0.format(Math.round(Math.abs(x)))
+  const s = x < -umbral() ? '−' : signo && x > umbral() ? '+' : ''
+  return s + prefijo() + absoluto(x)
 }
 
 /** Para un monto ya convertido. */
 export function dineroConvertido(x: number | null): string {
   if (x === null) return SIN_DATOS
-  return (x < -0.5 ? '−' : '') + prefijo() + N0.format(Math.round(Math.abs(x)))
+  return (x < -umbral() ? '−' : '') + prefijo() + absoluto(x)
 }
 
 export function eje(x: number): string {
@@ -57,7 +65,8 @@ export function pct(v: number | null, signo = true): string {
 }
 
 /** Clase de color: up (ganancia), down (pérdida), sub (neutro o sin datos). */
-export const clase = (v: number | null) => (v === null ? 'sub' : v > 0.5 ? 'up' : v < -0.5 ? 'down' : 'sub')
+/** Recibe montos en u$s (sin convertir): medio centavo o menos es neutro. */
+export const clase = (v: number | null) => (v === null ? 'sub' : v > 0.005 ? 'up' : v < -0.005 ? 'down' : 'sub')
 export const clasePct = (v: number | null) => (v === null ? 'sub' : v > 0.0005 ? 'up' : v < -0.0005 ? 'down' : 'sub')
 
 export const fecha = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`

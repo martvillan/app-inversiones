@@ -135,14 +135,14 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 - **Valor** = acciones × precio de hoy.
 - **Precio del CEDEAR (ARS)** = precio de hoy ÷ ratio × CCL de hoy.
 - **Precio promedio (u$s por acción)** = costo ÷ acciones.
-- **Resultado del papel** = valor − costo (+ dividendos del papel, si la tilde «Con dividendos» está marcada). El % es sobre el costo.
+- **Resultado del papel** = valor − costo + dividendos del papel. El % es sobre el costo. (En Análisis, los dividendos cuentan solo con la tilde «Con dividendos».)
 - **Rendimiento por dividendos** = dividendos de los últimos 12 meses ÷ costo.
 - **Ratio en fechas pasadas:** cuando hay un cambio de ratio (compra con monto 0), el ratio anterior = ratio actual × cantidad antes ÷ cantidad después. Se usa para valuar fechas anteriores al cambio.
 
 ### 5.2 Cartera
 
-- **Resultado** = resultado de los papeles actuales + resultado de las ventas (+ dividendos, si la tilde está marcada). El % es sobre el total comprado.
-- La tilde «Con dividendos» es una sola para toda la app y cambia todos los resultados.
+- **Resultado** = resultado de los papeles actuales + resultado de las ventas + dividendos. El % es sobre el total comprado.
+- Cartera incluye siempre los dividendos (en el total, en cada papel y en su comparación contra SPY). La tilde «Con dividendos» está solo en los filtros de Análisis y cambia solo los resultados de Análisis.
 - **Papel en cartera sin precio de hoy:** queda fuera de los totales con su valor y su costo actual (lo invertido en lo que todavía se tiene), así no aparece una pérdida falsa.
   - Valor de la cartera y Cartera suman los demás papeles.
   - Lo ya realizado de ese papel (ventas y dividendos cobrados) cuenta igual.
@@ -154,12 +154,12 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 - **SPY equivalentes de una compra** = Monto ARS ÷ CCL ÷ cierre de SPY ese día. Las compras por cambio de ratio suman 0.
 - **Venta:** se vende la misma proporción de SPY equivalentes, al cierre de SPY de ese día, descontando el mismo % de comisión de la venta real.
-- **Dividendos de SPY** = SPY equivalentes en tenencia × dividendo por acción, en cada fecha ex-dividendo (la que informa Tiingo): lo cobra quien tenía SPY equivalentes al empezar ese día. Cuentan solo si la tilde está marcada.
+- **Dividendos de SPY** = SPY equivalentes en tenencia × dividendo por acción, en cada fecha ex-dividendo (la que informa Tiingo): lo cobra quien tenía SPY equivalentes al empezar ese día. En Cartera cuentan siempre; en Análisis, solo si la tilde está marcada.
 - **Resultado SPY:** misma fórmula que la cartera.
 
 ### 5.4 Por período (mes o año)
 
-- **Resultado** = valor al cierre − valor al cierre anterior − compras del período + ventas del período (+ dividendos del período, si la tilde está marcada).
+- **Resultado** = valor al cierre − valor al cierre anterior − compras del período + ventas del período (+ dividendos del período, si la tilde de Análisis está marcada).
 - **%** = resultado ÷ (valor al cierre anterior + compras del período).
 - Igual para SPY.
 
@@ -171,9 +171,11 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pestañas.
 
+- **Montos:** en u$s, siempre con dos decimales (u$s 12,34), en todas las pantallas, incluidos los dividendos. En pesos, sin decimales ($ 1.235). Los % con un decimal. Un monto menor a medio centavo (en $, a medio peso) se muestra como cero, sin signo y en gris. Las marcas del eje de los gráficos son compactas (u$s 12 k); al tocar el gráfico, los valores van con centavos.
+
 ### 6.1 Cartera
 
-- **Panel:** valor de la cartera; tilde «Con dividendos»; Resultado (monto y %); debajo, Cartera y Ventas (tocar Ventas abre la lista de ventas con su resultado); Dividendos solo con la tilde marcada.
+- **Panel:** valor de la cartera; Resultado (monto y %, con dividendos); debajo, Cartera, Ventas (tocar Ventas abre la lista de ventas con su resultado) y Dividendos. Sin tilde: Cartera incluye siempre los dividendos.
 - **Aviso:** si hay papeles en cartera sin precio, debajo del valor: «Sin precio: X, Y (no incluidos en el total)».
 - **Papeles:** solo los actuales. Orden: A-Z (por ticker), Tamaño, Resultado.
   - Cada fila: ticker, empresa, `x,x% cartera`, valor, resultado y %.
@@ -187,7 +189,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 
 ### 6.2 Análisis
 
-- **Filtros** en un panel que se abre y se cierra; cerrado muestra un resumen. Período (Todo, Este año, 12 meses, 6 meses), Papeles (Todos, Actuales, Vendidos), y Sector, País y Papel con selección múltiple. La tilde «Con dividendos» también está acá. Los filtros afectan todo lo de la pestaña.
+- **Filtros** en un panel que se abre y se cierra; cerrado muestra un resumen. Período (Todo, Este año, 12 meses, 6 meses), Papeles (Todos, Actuales, Vendidos), y Sector, País y Papel con selección múltiple. La tilde «Con dividendos» está solo acá. Los filtros afectan todo lo de la pestaña.
 - **Contra SPY:** tu cartera y SPY (monto y %) y Diferencia, para el período y los filtros elegidos.
 - **Evolución:** líneas mensuales de tu cartera, SPY e invertido. Tocando el gráfico se ven los valores de cada fecha.
 - **Resultado por período:** tabla mensual o anual con valor al cierre, resultado, % y % de SPY.

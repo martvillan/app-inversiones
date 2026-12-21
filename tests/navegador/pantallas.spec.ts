@@ -36,7 +36,7 @@ test('Cartera, detalle y ventas', async ({ page }) => {
   await cargarPlanilla(page)
   const abiertos = Object.values(P.NOW.P).filter((p) => p.q > 0).length
   await expect(page.locator('#lista-papeles .card')).toHaveCount(abiertos)
-  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+$/)
+  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
   await expect(page.locator('#ccl-hoy')).toHaveText('$ 1.748')
   // Los de relleno se piden pero no se muestran.
   await expect.poll(() => contadores.precios.length).toBeGreaterThan(abiertos)
@@ -60,20 +60,19 @@ test('Cartera, detalle y ventas', async ({ page }) => {
   await expect(page.locator('#ov')).not.toHaveClass(/show/)
   expect(await page.evaluate(() => history.state)).toBeNull()
 
-  // Panel: con la tilde, «Cartera» no cambia (sin dividendos) y
-  // «Dividendos» son todos los cobrados.
-  const cartera = () => page.locator('#t-resultado .kv', { hasText: 'Cartera' }).locator('b').innerText()
-  const sinTilde = await cartera()
-  await page.locator('#v-cartera .con-div').check()
-  expect(await cartera()).toBe(sinTilde)
+  // Panel: sin tilde; Dividendos siempre visible, con centavos, y el
+  // Resultado los incluye siempre.
+  await expect(page.locator('#v-cartera .con-div')).toHaveCount(0)
   const totalDiv = Object.values(P.NOW.P).reduce((a, p) => a + p.div, 0)
-  await expect(page.locator('#t-resultado .kv', { hasText: 'Dividendos' }).locator('b')).toHaveText(`+u$s ${Math.round(totalDiv).toLocaleString('es-AR')}`)
-  await page.locator('#v-cartera .con-div').uncheck()
+  const u2 = (x: number) => x.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  await expect(page.locator('#t-resultado .kv', { hasText: 'Dividendos' }).locator('b')).toHaveText(`+u$s ${u2(totalDiv)}`)
+  // Montos en u$s con dos decimales en todas las pantallas.
+  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
+  await expect(page.locator('#lista-papeles .card .am b').first()).toHaveText(/^u\$s [\d.]+,\d\d$/)
 
-  // u$s → $ y tilde «Con dividendos»
+  // u$s → $: pesos sin decimales.
   await page.click('#moneda [data-moneda="ARS"]')
   await expect(page.locator('#t-valor')).toHaveText(/^\$ [\d.]+$/)
-  await page.locator('#v-cartera .con-div').check()
   await expect(page.locator('#t-resultado')).toContainText('Dividendos')
   await captura(page, '3-cartera-pesos')
   expect(errores).toEqual([])
@@ -88,6 +87,14 @@ test('Análisis: filtros, Contra SPY, tabla, tortas y mapa', async ({ page }) =>
   await expect(page.locator('#mapa path').first()).toBeAttached({ timeout: 10_000 })
   await expect(page.locator('#torta-sector svg')).toBeVisible()
   await captura(page, '4-analisis')
+  // La tilde «Con dividendos» está solo en Análisis y cambia sus resultados.
+  await page.click('#filtros summary')
+  const vs = await page.locator('#vs').innerText()
+  await page.locator('#filtros .con-div').check()
+  await expect(page.locator('#f-resumen')).toContainText('con dividendos')
+  await expect(page.locator('#vs')).not.toHaveText(vs)
+  await page.locator('#filtros .con-div').uncheck()
+  await page.click('#filtros summary')
   await page.click('#filtros summary')
   await page.click('#f-periodo [data-v="12"]')
   await page.click('#f-sector button:has-text("Tecnología")')
@@ -109,6 +116,8 @@ test('Dividendos: años, barras, calendario y tabla', async ({ page }) => {
   await expect(page.locator('#calendario .mo')).toHaveCount(12)
   await page.click('#calendario .mo:not([disabled]) >> nth=0')
   await expect(page.locator('#d-mes .mv').first()).toBeVisible()
+  // Cada dividendo con centavos.
+  await expect(page.locator('#d-mes .mv .r').first()).toHaveText(/^\+u\$s [\d.]+,\d\d$/)
   await captura(page, '7-dividendos-2026')
   expect(errores).toEqual([])
 })
@@ -229,7 +238,7 @@ test('un papel en cartera sin precio: total con los demás y aviso', async ({ pa
   const { errores } = await preparar(page, [falta])
   await cargarPlanilla(page)
   await expect(page.locator('#sin-precio')).toHaveText(`Sin precio: ${falta} (no incluido en el total).`)
-  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+$/)
+  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
   await expect(page.locator('#t-resultado .kv', { hasText: 'Cartera' }).locator('b')).not.toHaveText('Sin datos')
   await expect(page.locator(`#lista-papeles .card[data-ticker="${falta}"] .nm small`)).toHaveText('— cartera')
   await page.click('#btn-archivo')
