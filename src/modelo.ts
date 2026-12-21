@@ -4,7 +4,7 @@ import { instantaneas } from './calculo/cierres'
 import { ordenar, recorrer, type Fuentes, type Mov, type Recorrido } from './calculo/historia'
 import { cclEnFecha, type SerieCCL } from './fuentes/cclHistorial'
 import { cierreEn, type HistorialTicker } from './fuentes/historial'
-import type { DatosPlanilla, ItemCatalogo } from './planilla'
+import type { DatosPlanilla, FilaControl, ItemCatalogo } from './planilla'
 import type { PreciosGuardados } from './precios'
 
 export interface Papel {
@@ -63,6 +63,22 @@ export function movimientosValidos(d: DatosPlanilla): Mov[] {
     }
   }
   return ordenar(salida)
+}
+
+/**
+ * Control de movimientos (sin montos): el de la planilla, más lo que se
+ * descarta al armar el modelo (papel con error en el Catálogo).
+ */
+export function controlMovimientos(d: DatosPlanilla): FilaControl[] {
+  const sanos = new Set(d.catalogo.filter((c) => !c.conError && c.ticker).map((c) => c.ticker!))
+  const conError = new Set(d.catalogo.filter((c) => c.conError && c.ticker && !sanos.has(c.ticker)).map((c) => c.ticker!))
+  const usadas = new Set(movimientosValidos(d).map((m) => m.fila))
+  return (d.control ?? []).map((c) => {
+    if (c.estado !== 'usada') return c
+    if (conError.has(c.ticker)) return { ...c, estado: 'descartada', motivo: 'el papel tiene un error en el Catálogo' }
+    if (!usadas.has(c.fila)) return { ...c, estado: 'descartada', motivo: 'datos incompletos' }
+    return c
+  })
 }
 
 export function armarModelo(e: EntradaModelo): Modelo {

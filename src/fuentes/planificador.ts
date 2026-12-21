@@ -1,8 +1,8 @@
 // Planificador de pedidos a Tiingo (especificación, sección 4).
-// - Primera descarga: todos (Catálogo, SPY y relleno) desde la primera
+// - Primera descarga: todos (Movimientos, SPY y relleno) desde la primera
 //   operación hasta el último cierre de mes, de a poco y en orden aleatorio.
 // - Sin actualización diaria: una tanda por mes, después de cada cierre de
-//   mes, con lo que falte de todos. Un ticker nuevo del Catálogo entra en la
+//   mes, con lo que falte de todos. Un ticker nuevo de Movimientos entra en la
 //   tanda siguiente, nunca suelto.
 // - Operación con fecha no cubierta: solo SPY.
 // - Presupuesto propio: 45 por hora y 900 por día. Ante un 429, una hora de pausa.
@@ -79,7 +79,7 @@ export function proximoLugar(e: EstadoTiingo, ahora: number): number | null {
 // ---------- Cola ----------
 
 export interface Entrada {
-  /** Catálogo ∪ SPY ∪ relleno. */
+  /** Movimientos ∪ SPY ∪ relleno. */
   tickers: string[]
   /** Fecha de la primera operación (null si no hay movimientos). */
   primeraFecha: string | null

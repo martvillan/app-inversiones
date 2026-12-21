@@ -29,8 +29,12 @@ export function pintarCartera(m: Modelo) {
   )
   const ventas = h('button', { class: 'kv go', type: 'button', id: 'ver-ventas' }, h('span', undefined, 'Ventas'), h('b', clase(t.ventas), dinero(t.ventas, true)))
   ventas.addEventListener('click', () => listaVentas(m))
+  const faltan = t.sinPrecio.length
+    ? h('p', { class: 'aviso', id: 'sin-precio' }, `Sin precio: ${t.sinPrecio.join(', ')} (${t.sinPrecio.length === 1 ? 'no incluido' : 'no incluidos'} en el total).`)
+    : null
   vaciar(
     $('t-resultado'),
+    faltan,
     r,
     kv('Cartera', dinero(t.cartera, true), clase(t.cartera)),
     ventas,
@@ -41,7 +45,7 @@ export function pintarCartera(m: Modelo) {
   const rp = (p: Posicion) => resultadoPapel(p, prefs.conDiv)
   const orden =
     prefs.orden === 'az'
-      ? (a: Posicion, b: Posicion) => nombre(m, a.ticker).localeCompare(nombre(m, b.ticker), 'es')
+      ? (a: Posicion, b: Posicion) => a.ticker.localeCompare(b.ticker, 'en')
       : prefs.orden === 'tamano'
         ? (a: Posicion, b: Posicion) => (b.valor ?? -Infinity) - (a.valor ?? -Infinity)
         : (a: Posicion, b: Posicion) => (rp(b) ?? -Infinity) / (b.costo || 1) - (rp(a) ?? -Infinity) / (a.costo || 1)
@@ -51,7 +55,7 @@ export function pintarCartera(m: Modelo) {
     lista,
     ...act.sort(orden).map((p) => {
       const res = rp(p)
-      const peso = p.valor !== null && t.valor ? pct(p.valor / t.valor, false) : '—'
+      const peso = p.valor !== null && Number.isFinite(p.valor) && t.valor ? pct(p.valor / t.valor, false) : '—'
       return h(
         'button',
         { class: 'card', type: 'button', 'data-ticker': p.ticker },

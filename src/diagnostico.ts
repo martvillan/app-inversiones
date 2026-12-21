@@ -38,7 +38,7 @@ export function diagnosticar(
     l.push(`Primeros 16 bytes: ${bytes.length ? hexInicio(bytes) : '(ninguno)'}`)
     if (bytes.length >= 16) l.push(`Últimos 16 bytes: ${hexInicio(bytes.subarray(bytes.length - 16))}`)
     if (extra.sha256) l.push(`SHA-256: ${extra.sha256}`)
-    if (extra.zip) l.push(`Zip (lector nativo): ${extra.zip}`)
+    if (extra.zip) l.push('Zip (lector nativo):', extra.zip)
   } else {
     l.push('Bytes leídos: no se pudieron leer los bytes')
   }

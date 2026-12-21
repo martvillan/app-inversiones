@@ -12,8 +12,8 @@ visual y de cálculo: `docs/prototipo.html` (datos inventados).
   nada del contenido.
 - Todo queda en IndexedDB **de este navegador**: la planilla leída, el acceso al
   archivo, los precios, el historial de cierres y el CCL de fechas pasadas.
-- A los servicios externos solo se les piden precios por ticker (Catálogo, SPY y
-  50 tickers fijos de relleno, en orden aleatorio) y fechas. Nunca cantidades ni
+- A los servicios externos solo se les piden precios por ticker (los papeles de
+  Movimientos, SPY y el relleno, en orden aleatorio) y fechas. Nunca cantidades ni
   montos.
 - Sin analíticas, sin fuentes ni librerías desde internet.
 
@@ -40,6 +40,7 @@ sección 3 de la especificación.
 |---|---|
 | Movimientos | Fecha, CCL, Ticker, Precio (por CEDEAR, en pesos), Cantidad, Comision (pesos), Operación (Compra / Venta / Dividendo), Dividendo USD |
 | Catálogo | Ticker (de EE.UU.), Name, Ratio ("700:1"), Industry, Location |
+| Relleno (opcional) | Relleno: un ticker de EE.UU. por fila. Sin esta hoja, se usa la lista fija de 50 |
 
 Ejemplos con datos **inventados**: `ejemplo/cartera-ejemplo.xlsx` y
 `ejemplo/cartera-ejemplo-con-errores.xlsx` (generados con `scripts/ejemplo.py`), y

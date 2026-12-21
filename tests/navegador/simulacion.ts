@@ -5,6 +5,7 @@ import { planillaDe, TITULOS_CAT, TITULOS_MOV, type Valor } from '../generar'
 import { prototipo } from '../prototipo'
 
 export const P = prototipo()
+export const FUERA_DE_MOVIMIENTOS = ['AL30', 'GD30', 'YPFD']
 const fechaAR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
 
 /**
@@ -27,6 +28,9 @@ export function planillaPrototipo(): Uint8Array {
   Object.entries(P.CAT).forEach(([t, [empresa, sector, pais, ratio]], i) =>
     cat.push([t, empresa, i === 0 ? { horas: Number(ratio) + 1 / 60 } : `${ratio}:1`, sector, pais]),
   )
+  // Papeles del Catálogo que no están en Movimientos (como bonos y acciones
+  // argentinas): nunca se piden.
+  for (const t of FUERA_DE_MOVIMIENTOS) cat.push([t, `Papel ${t}`, '1:1', 'Otro', 'Argentina'])
   return planillaDe(mov, cat)
 }
 
@@ -46,7 +50,7 @@ export interface Contadores {
 }
 
 /** Intercepta /api/precios, /api/historial, DolarApi, ArgentinaDatos y data912. */
-export async function simularFuentes(page: Page): Promise<Contadores> {
+export async function simularFuentes(page: Page, sinPrecio: string[] = []): Promise<Contadores> {
   const c: Contadores = { historial: [], precios: [] }
   await page.route(/data912/, (r) => r.abort())
   await page.route(/dolarapi\.com/, (r) => r.fulfill({ json: { venta: P.at('CCL', P.HOY), fechaActualizacion: `${P.HOY}T15:00:00Z` } }))
@@ -56,7 +60,9 @@ export async function simularFuentes(page: Page): Promise<Contadores> {
   await page.route('**/api/precios', async (r: Route) => {
     const { tickers } = r.request().postDataJSON() as { tickers: string[] }
     c.precios.push(...tickers)
-    r.fulfill({ json: { resultados: Object.fromEntries(tickers.map((t) => [t, { precio: precioDe(t, P.HOY), hora: 0, desdeCache: false }])) } })
+    r.fulfill({
+      json: { resultados: Object.fromEntries(tickers.map((t) => [t, sinPrecio.includes(t) ? { error: 'Finnhub: sin datos' } : { precio: precioDe(t, P.HOY), hora: 0, desdeCache: false }])) },
+    })
   })
   await page.route('**/api/historial', async (r: Route) => {
     const { pedidos } = r.request().postDataJSON() as { pedidos: { ticker: string; desde: string; hasta: string }[] }

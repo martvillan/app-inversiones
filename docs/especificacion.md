@@ -35,6 +35,14 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
 - Las fórmulas se leen por su valor calculado, el que el programa guardó en el archivo.
 - **Fechas:** fecha real de la planilla o texto día/mes/año.
 - **Números:** celdas numéricas o texto con "$", puntos de miles y coma decimal (por ejemplo, "$ 1.234,56").
+- **Archivo con restos al final:** algunas apps de Android guardan la versión nueva encima de la anterior sin acortar el archivo. Si la nueva es más corta, al final quedan bytes de la anterior, con su índice viejo, y el lector común no puede descomprimirlo.
+  - El lector de respaldo busca todas las marcas de fin de zip y usa la primera, empezando por el final, cuyo índice se lee entero (encabezados, tamaños y CRC correctos).
+  - Avisa cuántos bytes sobran.
+- **Reintento:** si la lectura con el archivo guardado falla, se vuelve a pedir el archivo y se reintenta una vez a los 2 segundos (por si Syncthing lo estaba reemplazando).
+- **Diagnóstico de lectura** (sin datos de la planilla):
+  - nombre, tamaño, fecha de modificación, bytes leídos, primeros y últimos bytes, SHA-256 y error;
+  - marcas de fin de zip encontradas, cuál se puede usar y bytes sobrantes;
+  - por cada entrada del zip: nombre interno, compresión, si usa descriptor de datos, tamaños comprimido y sin comprimir, posición, si entra en el archivo y resultado, con la primera que falla destacada.
 - Los errores dicen hoja, fila, columna (letra y título real) y motivo. Las filas con error no entran en los cálculos; el resto se muestra igual.
 
 ### 3.1 Catálogo
@@ -74,6 +82,17 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
   - sin Ticker o sin Cantidad, aunque tengan Operación, comisión o fórmulas;
   - un Dividendo sin Ticker o sin Dividendo USD.
 - **Una fila con Ticker y Cantidad** pero sin Operación, o con otra operación, es un error.
+- **Títulos repetidos:** si un título esperado aparece dos veces en la fila de títulos, es un error que indica las columnas (por ejemplo, «Columnas repetidas: Ticker (C y I).») y esa hoja no se lee. Los títulos desconocidos repetidos se ignoran.
+- **Control de movimientos**, en la ventana del archivo: una lista de cada fila de la hoja con número de fila real, ticker, cantidad leída y si se usó o se descartó, con el motivo.
+  - Sin montos. Los motivos nombran columnas, nunca valores: sin Cantidad, sin Ticker, Dividendo sin Dividendo USD, error en una columna o el papel tiene un error en el Catálogo.
+  - Las filas sin Ticker ni Cantidad (por ejemplo, las que tienen «Compra» arrastrado) se agrupan por rango e indican «ignorada».
+
+### 3.3 Relleno (hoja opcional)
+
+- Una hoja con el título «Relleno» en una columna (dentro de sus primeras 10 filas; sin tildes y sin distinguir mayúsculas), que no sea la de movimientos ni la de catálogo.
+- Un ticker de EE.UU. por fila, desde la fila siguiente. Se ignoran los vacíos y los repetidos.
+- Un valor que no parece un ticker es un error con hoja, fila y columna, y se ignora.
+- Si la hoja no existe o no tiene tickers, se usa la lista fija (sección 4).
 
 ## 4. Fuentes de datos
 
@@ -88,12 +107,18 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
 | Dividendos de SPY | Tiingo, campo de dividendo en efectivo de los precios diarios | — |
 
 - **Historial (Tiingo):** se guarda en IndexedDB. Un pedido por ticker. Respetar los límites del plan gratis (50 pedidos por hora, 1.000 por día); la app se pone un tope propio más bajo (45 por hora, 900 por día) y, si Tiingo responde 429, espera a la hora siguiente.
-  - **Primera descarga:** cierres de todos los tickers (Catálogo, SPY y relleno) desde la primera operación hasta el último cierre de mes. Se completa de a poco cada vez que se abre la app, respetando el límite por hora; mientras tanto se muestra lo que ya haya.
-  - **Sin actualización diaria.** Una vez por mes, después de cada cierre de mes, se piden los cierres que falten de todos los tickers (Catálogo, SPY y relleno), en una sola tanda.
+  - **Primera descarga:** cierres de todos los tickers (Movimientos, SPY y relleno) desde la primera operación hasta el último cierre de mes. Se completa de a poco cada vez que se abre la app, respetando el límite por hora; mientras tanto se muestra lo que ya haya.
+  - **Sin actualización diaria.** Una vez por mes, después de cada cierre de mes, se piden los cierres que falten de todos los tickers (Movimientos, SPY y relleno), en una sola tanda.
   - **Operación con fecha nueva:** solo se pide SPY (su cierre de ese día y sus dividendos). El precio del papel no hace falta: el costo sale de la planilla.
-  - **Ticker nuevo en el Catálogo:** su historial completo se pide en la próxima tanda mensual, junto con todos los demás (nunca suelto, para no delatarlo). Hasta entonces, sus cierres pasados quedan «Sin datos».
+  - **Ticker nuevo en Movimientos (o en el relleno):** su historial completo se pide en la próxima tanda mensual, junto con todos los demás (nunca suelto, para no delatarlo). Hasta entonces, sus cierres pasados quedan «Sin datos».
   - Los tickers se piden en orden aleatorio, mezclados con los de relleno.
-- **Qué tickers se piden:** todos los del Catálogo (incluidos los ya vendidos), SPY y una lista fija de unas 50 acciones y ETF populares de EE.UU. que funcionen como relleno, para que las fuentes no puedan deducir la cartera. Los de relleno no se muestran en ningún lado.
+- **Qué tickers se piden:** los papeles que aparecen en Movimientos (incluidos los ya vendidos y los que solo tienen dividendos), SPY y el relleno. El resto del Catálogo (por ejemplo, bonos o acciones argentinas que nunca se operaron) no se consulta.
+- **Relleno**, para que las fuentes no puedan deducir la cartera; nunca se muestra:
+  - sale de la hoja «Relleno» de la planilla (sección 3.3) o, si no existe o está vacía, de una lista fija de 50 acciones y ETF populares de EE.UU.;
+  - los tickers de relleno que coinciden con papeles de Movimientos (y SPY) no cuentan como relleno;
+  - la ventana del archivo muestra cuántos se usaron y de dónde salieron.
+  - Con menos papeles en el Catálogo consultado, la cobertura depende del relleno: conviene que tenga bastantes tickers.
+- **Límite de Finnhub (60 consultas por minuto):** los precios se piden de a 40. Los tickers que Finnhub no responde por el límite usan data912 mientras tanto y se vuelven a pedir una vez, un minuto después, también en orden aleatorio.
 - **CCL de fechas pasadas (ArgentinaDatos):** se pide como máximo una vez por día, cuando faltan fechas. Solo se piden fechas: nada de la cartera.
 - **Precio de un día sin mercado:** se usa el último cierre anterior.
 
@@ -118,6 +143,12 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 - **Resultado** = resultado de los papeles actuales + resultado de las ventas (+ dividendos, si la tilde está marcada). El % es sobre el total comprado.
 - La tilde «Con dividendos» es una sola para toda la app y cambia todos los resultados.
+- **Papel en cartera sin precio de hoy:** queda fuera de los totales con su valor y su costo actual (lo invertido en lo que todavía se tiene), así no aparece una pérdida falsa.
+  - Valor de la cartera y Cartera suman los demás papeles.
+  - Lo ya realizado de ese papel (ventas y dividendos cobrados) cuenta igual.
+  - El % es sobre el total comprado menos el costo actual de los papeles sin precio.
+  - Se avisa qué papeles faltan. Solo si ninguno tiene precio, los totales dicen «Sin datos».
+  - Rige solo para Cartera; Análisis no cambia.
 
 ### 5.3 Contra SPY
 
@@ -143,7 +174,10 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 ### 6.1 Cartera
 
 - **Panel:** valor de la cartera; tilde «Con dividendos»; Resultado (monto y %); debajo, Cartera y Ventas (tocar Ventas abre la lista de ventas con su resultado); Dividendos solo con la tilde marcada.
-- **Papeles:** solo los actuales. Orden: A-Z, Tamaño, Resultado. Cada fila: ticker, empresa, `x,x% cartera`, valor, resultado y %.
+- **Aviso:** si hay papeles en cartera sin precio, debajo del valor: «Sin precio: X, Y (no incluidos en el total)».
+- **Papeles:** solo los actuales. Orden: A-Z (por ticker), Tamaño, Resultado.
+  - Cada fila: ticker, empresa, `x,x% cartera`, valor, resultado y %.
+  - Un papel sin precio muestra «—» en `% cartera`.
 - **Detalle de un papel** (ventana que sube desde abajo), en secciones, un dato por renglón:
   - Posición: CEDEARs, Acciones, Valor.
   - Precios: Precio promedio (u$s), Precio actual (u$s), Precio del CEDEAR ($), Ratio.

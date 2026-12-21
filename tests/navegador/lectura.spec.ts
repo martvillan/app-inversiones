@@ -3,7 +3,7 @@
 // con la CSP del sitio).
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { planillaGrande } from '../generar'
+import { planillaDe, planillaGrande, TITULOS_CAT, TITULOS_MOV, type Valor } from '../generar'
 
 const GOOGLE = 'ejemplo/google-sheets-android.xlsx'
 // Planilla de ejemplo en el formato real (fórmulas, ratio como duración, filas arrastradas).
@@ -91,8 +91,27 @@ test('un archivo dañado muestra el diagnóstico con la causa y la verificación
   const diag = await page.locator('#diagnostico-texto').innerText()
   expect(diag).toContain('Tamaño: 4.000 bytes')
   expect(diag).toMatch(/SHA-256: [0-9a-f]{64}/)
-  expect(diag).toMatch(/Zip \(lector nativo\): FALLA/)
+  expect(diag).toContain('Zip (lector nativo):\nNo se encontró ninguna marca de fin de zip')
   expect(diag).toMatch(/Error: .*Couldn't unzip.*causa/)
+  expect(errores).toEqual([])
+})
+
+test('archivo sobrescrito sin acortar: lee la versión nueva y avisa de los restos', async ({ page }) => {
+  const errores = await prepararPagina(page, false)
+  await page.goto('/')
+  const filas = (n: number): Valor[][] => Array.from({ length: n }, (_, i) => ['05/03/2026', 1200, 'KO', 400 + i, 10, 0, 'Compra', ''])
+  const cat: Valor[][] = [TITULOS_CAT, ['KO', 'Coca-Cola', '5:1', 'Consumo', 'EE.UU.']]
+  const viejo = planillaDe([TITULOS_MOV, ...filas(300)], cat)
+  const nuevo = planillaDe([TITULOS_MOV, ...filas(200)], cat)
+  const mezcla = viejo.slice()
+  mezcla.set(nuevo, 0)
+  await elegir(page, false, { name: 'editado.xlsx', buffer: Buffer.from(mezcla) })
+  await expect(page.locator('#archivo-mensaje')).toContainText('Leído correctamente con el lector de respaldo (200 movimientos, 1 papeles en el catálogo).')
+  await expect(page.locator('#archivo-mensaje')).toContainText(`El archivo tiene ${(viejo.length - nuevo.length).toLocaleString('es-AR')} bytes de más al final`)
+  const diag = await page.locator('#diagnostico-texto').innerText()
+  expect(diag).toContain('Marcas de fin de zip: 2')
+  expect(diag).toContain('← primera que falla')
+  expect(diag).not.toContain('Coca')
   expect(errores).toEqual([])
 })
 

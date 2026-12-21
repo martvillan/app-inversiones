@@ -8,6 +8,8 @@ export const URL_DATA912_USA = 'https://data912.com/live/usa_stocks'
 export const URL_DATA912_CCL = 'https://data912.com/live/ccl'
 // Igual que MAX_TICKERS de functions/api/precios.ts.
 const MAX_POR_PEDIDO = 40
+/** Espera antes de reintentar los que chocaron con el límite de Finnhub (60 por minuto). */
+export const ESPERA_REINTENTO_MS = 61_000
 const TIEMPO_MAX_MS = 20000
 
 export type FuentePrecio = 'Finnhub' | 'data912'
@@ -40,6 +42,8 @@ export interface ResultadoActualizacion {
   sinPrecioNuevo: Record<string, string>
   errores: string[]
   cclNuevo: boolean
+  /** Tickers que Finnhub no respondió por el límite de 60 por minuto: reintentar en un minuto. */
+  porLimite: string[]
 }
 
 async function pedir(url: string, init?: RequestInit): Promise<Response> {
@@ -195,12 +199,16 @@ export async function actualizarPrecios(tickers: string[]): Promise<ResultadoAct
   })()
 
   const faltan = new Map<string, string>() // ticker → motivo Finnhub
+  const porLimite: string[] = []
   if (unicos.length) {
     const fh = await finnhub(unicos, errores)
     for (const t of unicos) {
       const v = fh.get(t)
       if (typeof v === 'number') nuevos[t] = { precio: v, fuente: 'Finnhub', obtenidoEn: ahora }
-      else faltan.set(t, v ?? 'sin dato')
+      else {
+        faltan.set(t, v ?? 'sin dato')
+        if (typeof v === 'string' && /límite/i.test(v)) porLimite.push(t)
+      }
     }
   }
 
@@ -227,5 +235,5 @@ export async function actualizarPrecios(tickers: string[]): Promise<ResultadoAct
     ccl: cclNuevo ?? anterior.ccl,
   }
   await db.guardar(CLAVE_PRECIOS, guardado)
-  return { guardado, sinPrecioNuevo, errores, cclNuevo: !!cclNuevo }
+  return { guardado, sinPrecioNuevo, errores, cclNuevo: !!cclNuevo, porLimite }
 }

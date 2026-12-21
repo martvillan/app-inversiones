@@ -152,3 +152,9 @@ ul.errores{padding-left:18px;font-size:.85rem}
 #tabla-errores td{white-space:normal}
 @media (max-width:440px){table{font-size:.8rem}th,td{padding-left:4px;padding-right:4px}th{font-size:.72rem}}
 #tabla-errores th,#tabla-errores td{text-align:left}
+/* Control de movimientos (ventana del archivo) */
+.control summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px}
+.control summary span{font-weight:400}
+#tabla-control th,#tabla-control td{text-align:left;white-space:normal}
+#tabla-control tr.descartada td{color:var(--del)}
+#tabla-control tr.ignorada td{color:var(--sub)}

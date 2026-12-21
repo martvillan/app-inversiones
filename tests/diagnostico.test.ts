@@ -30,7 +30,7 @@ describe('diagnosticar', () => {
     const e = Object.assign(new Error("Couldn't unzip `.xlsx` file contents", { cause: causa }), { name: 'InvalidInputError', code: 'INVALID_ZIP' })
     const t = diagnosticar(archivo, new Uint8Array(20), e, 'N', ahora, { sha256: 'abc123', zip: 'OK, 15 entradas' })
     expect(t).toContain('SHA-256: abc123')
-    expect(t).toContain('Zip (lector nativo): OK, 15 entradas')
+    expect(t).toContain('Zip (lector nativo):\nOK, 15 entradas')
     expect(t).toContain("Error: InvalidInputError: Couldn't unzip `.xlsx` file contents [code INVALID_ZIP] ← causa: Error: invalid zip data [code 13]")
   })
 

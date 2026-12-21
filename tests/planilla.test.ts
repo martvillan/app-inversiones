@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { horasDeDate, letraColumna, parsearFecha, parsearNumero, parsearRatio, procesarPlanilla, type Hoja } from '../src/planilla'
-import { movimientosValidos } from '../src/modelo'
+import { controlMovimientos, movimientosValidos } from '../src/modelo'
+import { RELLENO, rellenoEfectivo, tickersAPedir } from '../src/relleno'
 import { planillaDe, TITULOS_CAT, TITULOS_MOV, type Valor } from './generar'
 import { recorrer, type Fuentes, type Mov } from '../src/calculo/historia'
 import { cambiosDeRatio, esCambioDeRatio, ratioEn } from '../src/calculo/ratios'
@@ -341,5 +342,84 @@ describe('planilla editada con Google Sheets para Android', () => {
       nombres.push(b.subarray(i + 46, i + 46 + largo).toString('utf8'))
     }
     expect(nombres.at(-1)).toBe('[Content_Types].xml')
+  })
+})
+
+describe('control de movimientos', () => {
+  it('cada fila con su estado y motivo, sin montos; las vacías agrupadas por rango', () => {
+    const hojas = new Map<string, Hoja>([
+      ['Tickers', [enc(CAT), ['KO', 'Coca-Cola', '5:1', 'Consumo', 'EE.UU.'], ['ZZZ', 'Mal', 'abc:1', '', ''], ['AAPL', 'Apple', '20:1', '', '']]],
+      [
+        'Hoja 1',
+        [
+          ['Mis inversiones'],
+          [],
+          enc(MOV),
+          ['05/03/2026', 1200, 'KO', 400, 10, 4, 'Compra', null], // 4 usada
+          ['05/03/2026', 1200, 'KO', 400, null, 0, 'Compra', null], // 5 sin Cantidad
+          ['31/02/2026', 1200, 'KO', 400, 2, 0, 'Compra', null], // 6 error en Fecha
+          ['05/03/2026', 1200, 'ZZZ', 400, 3, 0, 'Compra', null], // 7 papel con error en el Catálogo
+          ['05/03/2026', null, 'KO', null, null, null, 'Dividendo', null], // 8 dividendo sin monto
+          ['05/03/2026', null, 'KO', null, null, null, 'Dividendo', 1.5], // 9 dividendo usado
+          [null, null, null, null, null, 0, 'Compra', null], // 10–12 arrastradas
+          [null, null, null, null, null, 0, 'Compra', null],
+          [null, null, null, null, null, 0, 'Compra', null],
+          ['05/03/2026', 1200, null, 400, 5, 0, 'Compra', null], // 13 sin Ticker
+          [null, null, null, null, null, 0, 'Compra', null], // 14
+        ],
+      ],
+    ])
+    const d = procesarPlanilla(hojas)
+    const c = controlMovimientos(d).map((x) => `${x.fila}${x.hasta > x.fila ? `-${x.hasta}` : ''}|${x.ticker}|${x.cantidad ?? '—'}|${x.estado}|${x.motivo}`)
+    expect(c).toEqual([
+      '4|KO|10|usada|',
+      '5|KO|—|descartada|sin Cantidad',
+      '6|KO|2|descartada|error en Fecha',
+      '7|ZZZ|3|descartada|el papel tiene un error en el Catálogo',
+      '8|KO|—|descartada|Dividendo sin Dividendo USD',
+      '9|KO|—|usada|',
+      '10-12||—|ignorada|sin Ticker ni Cantidad',
+      '13||5|descartada|sin Ticker',
+      '14||—|ignorada|sin Ticker ni Cantidad',
+    ])
+    // Sin montos: ni Precio, ni Comision, ni CCL, ni Dividendo USD.
+    expect(JSON.stringify(controlMovimientos(d))).not.toMatch(/400|1200|1\.5/)
+  })
+})
+
+describe('títulos repetidos', () => {
+  it('un título esperado dos veces es un error que dice cuáles columnas; la hoja no se lee', () => {
+    const d = procesarPlanilla(
+      new Map<string, Hoja>([
+        ['Catálogo', cat],
+        ['Hoja 1', [['Fecha', 'CCL', 'Ticker', 'Precio', 'Cantidad', 'Comision', 'Operación', 'Dividendo USD', 'ticker', 'Notas', 'Notas'], ['05/03/2026', 1200, 'KO', 400, 10, 0, 'Compra', null, 'KO']]],
+      ]),
+    )
+    expect(d.errores.map((e) => `${e.hoja}|${e.fila}|${e.mensaje}`)).toEqual(['Hoja 1|1|Columnas repetidas: Ticker (C y I). Dejá una sola de cada una; la hoja no se lee.'])
+    expect(d.movimientos).toEqual([])
+  })
+})
+
+describe('hoja Relleno', () => {
+  const base = (relleno?: Hoja) =>
+    new Map<string, Hoja>([['Catálogo', cat], ['Hoja 1', [enc(MOV), ['05/03/2026', 1200, 'KO', 400, 10, 0, 'Compra', null]]], ...(relleno ? [['Otra', relleno] as [string, Hoja]] : [])])
+
+  it('lee los tickers de la columna «Relleno» (títulos en cualquiera de las primeras 10 filas)', () => {
+    const d = procesarPlanilla(base([['Lista para disimular'], [null, 'relleno'], [null, 'pep'], [null, 'NVDA'], [null, null], [null, 'PEP'], [null, 'no vale!']]))
+    expect(d.relleno).toEqual(['PEP', 'NVDA'])
+    expect(d.errores.map((e) => `${e.hoja}|${e.fila}|${e.columna}`)).toEqual(['Otra|7|B (relleno)'])
+  })
+
+  it('sin hoja: null; con la hoja vacía: lista vacía (se usa la fija)', () => {
+    expect(procesarPlanilla(base()).relleno).toBeNull()
+    expect(procesarPlanilla(base([['Relleno']])).relleno).toEqual([])
+    expect(rellenoEfectivo(['KO'], []).origen).toBe('fija')
+    expect(rellenoEfectivo(['KO'], null).tickers).toEqual(RELLENO.filter((t) => t !== 'KO'))
+  })
+
+  it('los que coinciden con papeles de Movimientos (y SPY) no cuentan como relleno', () => {
+    const r = rellenoEfectivo(['KO', 'AAPL'], ['KO', 'PEP', 'SPY', 'NVDA', 'aapl'])
+    expect(r).toEqual({ tickers: ['PEP', 'NVDA'], origen: 'hoja' })
+    expect(tickersAPedir(['KO', 'AAPL'], r.tickers)).toEqual(['KO', 'AAPL', 'SPY', 'PEP', 'NVDA'])
   })
 })

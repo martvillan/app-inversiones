@@ -1,11 +1,11 @@
 // Pantallas con los datos inventados del prototipo y las fuentes simuladas.
 import { expect, test, type Page } from '@playwright/test'
-import { P, planillaPrototipo, simularFuentes } from './simulacion'
+import { FUERA_DE_MOVIMIENTOS, P, planillaPrototipo, simularFuentes } from './simulacion'
 
 const CAPTURAS = process.env.CAPTURAS // carpeta para guardar capturas (opcional)
 const HOY = new Date(`${P.HOY}T12:00:00-03:00`)
 
-async function preparar(page: Page) {
+async function preparar(page: Page, sinPrecio: string[] = []) {
   const errores: string[] = []
   page.on('pageerror', (e) => errores.push(String(e)))
   page.on('console', (m) => {
@@ -16,7 +16,7 @@ async function preparar(page: Page) {
     delete (window as unknown as Record<string, unknown>).showOpenFilePicker
     delete (Window.prototype as unknown as Record<string, unknown>).showOpenFilePicker
   })
-  const contadores = await simularFuentes(page)
+  const contadores = await simularFuentes(page, sinPrecio)
   return { errores, contadores }
 }
 
@@ -191,5 +191,48 @@ test('tema OLED: fondo negro, tarjetas visibles, barra de estado y se mantiene a
   await page.click('#tema [data-tema="oscuro"]')
   expect(await fondo()).toBe('rgb(22, 22, 26)')
   expect(await barra()).toBe('#16161a')
+  expect(errores).toEqual([])
+})
+
+test('solo se piden papeles de Movimientos, SPY y relleno; A-Z por ticker; control de movimientos', async ({ page }) => {
+  const { errores, contadores } = await preparar(page)
+  await cargarPlanilla(page)
+  await expect.poll(() => contadores.precios.length).toBeGreaterThan(0)
+  await expect.poll(() => contadores.historial.length).toBeGreaterThan(0)
+  for (const t of FUERA_DE_MOVIMIENTOS) {
+    expect(contadores.precios).not.toContain(t)
+    expect(contadores.historial).not.toContain(t)
+  }
+  const enMovimientos = new Set(P.MOV.map((m) => m.t))
+  for (const t of Object.keys(P.CAT)) if (!enMovimientos.has(t)) expect(contadores.precios).not.toContain(t)
+
+  await page.click('#orden [data-orden="az"]')
+  const tickers = await page.locator('#lista-papeles .card').evaluateAll((cs) => cs.map((c) => c.getAttribute('data-ticker')!))
+  expect(tickers).toEqual([...tickers].sort((a, b) => a.localeCompare(b, 'en')))
+
+  await page.click('#btn-archivo')
+  await expect(page.locator('#control')).toBeVisible()
+  await page.locator('#control summary').click()
+  const usadas = P.MOV.length
+  await expect(page.locator('#control-resumen')).toHaveText(`(${usadas} usadas, 0 descartadas)`)
+  // Las 5 filas arrastradas del final, en un solo rango.
+  await expect(page.locator('#tabla-control tr.ignorada')).toHaveCount(1)
+  await expect(page.locator('#tabla-control tr.ignorada')).toContainText('sin Ticker ni Cantidad')
+  await expect(page.locator('#relleno-info')).toHaveText(/^Papeles de relleno usados: \d+ \(lista fija; la planilla no tiene hoja «Relleno»\)\.$/)
+  await captura(page, 'control', false)
+  expect(errores).toEqual([])
+})
+
+test('un papel en cartera sin precio: total con los demás y aviso', async ({ page }) => {
+  const abiertos = Object.entries(P.NOW.P).filter(([, p]) => p.q > 0).map(([t]) => t)
+  const falta = abiertos[0]
+  const { errores } = await preparar(page, [falta])
+  await cargarPlanilla(page)
+  await expect(page.locator('#sin-precio')).toHaveText(`Sin precio: ${falta} (no incluido en el total).`)
+  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+$/)
+  await expect(page.locator('#t-resultado .kv', { hasText: 'Cartera' }).locator('b')).not.toHaveText('Sin datos')
+  await expect(page.locator(`#lista-papeles .card[data-ticker="${falta}"] .nm small`)).toHaveText('— cartera')
+  await page.click('#btn-archivo')
+  await expect(page.locator('#precios-info')).toContainText(`Sin precio: ${falta}`)
   expect(errores).toEqual([])
 })
