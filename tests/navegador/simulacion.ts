@@ -1,21 +1,31 @@
 // Fuentes externas simuladas con los datos inventados del prototipo, para
 // probar las pantallas sin salir a internet.
 import type { Page, Route } from '@playwright/test'
-import { planillaDe } from '../generar'
+import { planillaDe, TITULOS_CAT, TITULOS_MOV, type Valor } from '../generar'
 import { prototipo } from '../prototipo'
 
 export const P = prototipo()
 const fechaAR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
 
-/** Planilla .xlsx armada con el catálogo y los movimientos del prototipo. */
+/**
+ * Planilla .xlsx armada con el catálogo y los movimientos del prototipo, en
+ * el formato real: Precio por CEDEAR, Comision como fórmula, Ratio «N:1»
+ * (uno guardado como duración, como hace Google Sheets) y filas arrastradas
+ * con «Compra» al final.
+ */
 export function planillaPrototipo(): Uint8Array {
-  const mov = [['Fecha', 'Operación', 'Ticker', 'Cantidad', 'Monto ARS', 'Comisión ARS', 'CCL', 'Monto USD']]
+  const mov: Valor[][] = [[...TITULOS_MOV]]
   for (const m of P.MOV) {
-    if (m.op === 'D') mov.push([fechaAR(m.date), 'Dividendo', m.t, '', '', '', '', String(m.usd)] as never)
-    else mov.push([fechaAR(m.date), m.op === 'V' ? 'Venta' : 'Compra', m.t, m.q, m.ars, m.com, m.ccl, ''] as never)
+    const r = mov.length + 1
+    if (m.op === 'D') mov.push([fechaAR(m.date), '', m.t, '', '', '', 'Dividendo', String(m.usd)])
+    else mov.push([fechaAR(m.date), m.ccl, m.t, (m.ars ?? 0) / m.q!, m.q!, { f: `ROUND(D${r}*E${r}*0.006,2)`, v: m.com ?? 0 }, m.op === 'V' ? 'Venta' : 'Compra', ''])
   }
-  const cat = [['Ticker', 'Empresa', 'Sector', 'País', 'Ratio'], ...Object.entries(P.CAT).map(([t, c]) => [t, ...c])]
-  return planillaDe(mov as never, cat as never)
+  for (let i = 0; i < 5; i++) mov.push(['', '', '', '', '', { f: `ROUND(D${mov.length + 1}*E${mov.length + 1}*0.006,2)`, v: 0 }, 'Compra', ''])
+  const cat: Valor[][] = [[...TITULOS_CAT]]
+  Object.entries(P.CAT).forEach(([t, [empresa, sector, pais, ratio]], i) =>
+    cat.push([t, empresa, i === 0 ? { horas: Number(ratio) + 1 / 60 } : `${ratio}:1`, sector, pais]),
+  )
+  return planillaDe(mov, cat)
 }
 
 const dias = (desde: string, hasta: string) => {

@@ -1,5 +1,5 @@
 // Ratio (CEDEARs por acción) en fechas pasadas (especificación, 5.1).
-// Un cambio de ratio se carga como Compra con Monto ARS y Comisión ARS en 0.
+// Un cambio de ratio se carga como Compra con Precio 0.
 // ratio anterior = ratio actual × cantidad antes ÷ cantidad después.
 
 export interface MovRatio {
@@ -10,7 +10,8 @@ export interface MovRatio {
   comisionARS: number | null
 }
 
-export const esCambioDeRatio = (m: MovRatio) => m.operacion === 'Compra' && !m.montoARS && !m.comisionARS && (m.cantidad ?? 0) > 0
+/** Compra con Precio 0 (Monto ARS 0); la comisión, si la hay, no cambia eso. */
+export const esCambioDeRatio = (m: MovRatio) => m.operacion === 'Compra' && !m.montoARS && (m.cantidad ?? 0) > 0
 
 export interface CambioRatio {
   fecha: string

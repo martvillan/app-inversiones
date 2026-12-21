@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { planillaGrande } from '../generar'
 
 const GOOGLE = 'ejemplo/google-sheets-android.xlsx'
+// Planilla de ejemplo en el formato real (fórmulas, ratio como duración, filas arrastradas).
+const EJEMPLO = 'ejemplo/cartera-ejemplo.xlsx'
 
 /** Corta los servicios externos: estas pruebas son solo de lectura del archivo. */
 async function prepararPagina(page: Page, conAPI: boolean, bytes?: Uint8Array) {
@@ -18,7 +20,7 @@ async function prepararPagina(page: Page, conAPI: boolean, bytes?: Uint8Array) {
   if (conAPI) {
     // showOpenFilePicker simulado con un archivo real del OPFS: el handle es un
     // FileSystemFileHandle de verdad (se guarda en IndexedDB y se relee).
-    await page.exposeFunction('__bytesPlanilla', () => Array.from(bytes ?? readFileSync(GOOGLE)))
+    await page.exposeFunction('__bytesPlanilla', () => Array.from(bytes ?? readFileSync(EJEMPLO)))
     await page.addInitScript(() => {
       const w = window as unknown as Record<string, unknown>
       w.showOpenFilePicker = async () => {
@@ -39,7 +41,7 @@ async function prepararPagina(page: Page, conAPI: boolean, bytes?: Uint8Array) {
   return errores
 }
 
-async function elegir(page: Page, conAPI: boolean, archivo: { name: string; buffer: Buffer } | string = GOOGLE) {
+async function elegir(page: Page, conAPI: boolean, archivo: { name: string; buffer: Buffer } | string = EJEMPLO) {
   // Sin datos guardados, el botón está en la pantalla de inicio.
   if (conAPI) return page.click('#btn-elegir-inicio')
   const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
@@ -55,7 +57,7 @@ for (const conAPI of [true, false]) {
     await page.goto('/')
     await elegir(page, conAPI)
     await expect(page.locator('#archivo-mensaje')).toHaveText(
-      'Leído correctamente (9 movimientos, 5 papeles en el catálogo).',
+      'Leído correctamente (8 movimientos, 5 papeles en el catálogo).',
     )
     await expect(page.locator('#diagnostico')).toBeHidden()
     await expect(page.locator('#errores')).toBeHidden()
@@ -113,6 +115,6 @@ test('"Permitir acceso" lee el archivo sin tocar "Volver a leer"', async ({ page
   await expect(page.locator('#btn-permitir')).toBeVisible()
   await expect(page.locator('#archivo-info')).toContainText('Mostrando la copia guardada')
   await page.click('#btn-permitir')
-  await expect(page.locator('#archivo-mensaje')).toHaveText('Leído correctamente (9 movimientos, 5 papeles en el catálogo).')
+  await expect(page.locator('#archivo-mensaje')).toHaveText('Leído correctamente (8 movimientos, 5 papeles en el catálogo).')
   await expect(page.locator('#franja-permiso')).toBeHidden()
 })

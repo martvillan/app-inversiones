@@ -31,14 +31,18 @@ después una tanda por mes. Ver la sección 4 de la especificación.
 
 ## Planilla
 
-| Hoja | Columnas (fila 1) |
+Las hojas se reconocen por sus títulos (fila 1), con cualquier nombre; el orden de
+columnas y filas no importa y las columnas desconocidas se ignoran. Detalle en la
+sección 3 de la especificación.
+
+| Hoja | Títulos (fila 1) |
 |---|---|
-| `Movimientos` | Fecha, Operación (Compra / Venta / Dividendo), Ticker, Cantidad, Monto ARS, Comisión ARS, CCL, Monto USD |
-| `Catálogo` | Ticker (de EE.UU.), Empresa, Sector, País, Ratio |
+| Movimientos | Fecha, CCL, Ticker, Precio (por CEDEAR, en pesos), Cantidad, Comision (pesos), Operación (Compra / Venta / Dividendo), Dividendo USD |
+| Catálogo | Ticker (de EE.UU.), Name, Ratio ("700:1"), Industry, Location |
 
 Ejemplos con datos **inventados**: `ejemplo/cartera-ejemplo.xlsx` y
 `ejemplo/cartera-ejemplo-con-errores.xlsx` (generados con `scripts/ejemplo.py`), y
-`ejemplo/google-sheets-android.xlsx`.
+`ejemplo/google-sheets-android.xlsx` (formato anterior; solo para las pruebas del lector de zip).
 
 ## Estructura
 
