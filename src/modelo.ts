@@ -1,0 +1,109 @@
+// Arma, a partir de lo guardado (planilla, precios, historial y CCL), todo
+// lo que muestran las pantallas. Se recalcula solo cuando cambian los datos.
+import { instantaneas } from './calculo/cierres'
+import { ordenar, recorrer, type Fuentes, type Mov, type Recorrido } from './calculo/historia'
+import { cclEnFecha, type SerieCCL } from './fuentes/cclHistorial'
+import { cierreEn, type HistorialTicker } from './fuentes/historial'
+import type { DatosPlanilla, ItemCatalogo } from './planilla'
+import type { PreciosGuardados } from './precios'
+
+export interface Papel {
+  ticker: string
+  empresa: string
+  sector: string
+  pais: string
+  ratio: number | null
+}
+
+export interface Modelo {
+  hoy: string
+  catalogo: Map<string, Papel>
+  movs: Mov[]
+  dividendos: Mov[]
+  ahora: Recorrido
+  cierres: Recorrido[]
+  /** Precio de hoy (USD) por ticker. */
+  precioHoy: (t: string) => number | null
+  cclHoy: number | null
+  /** CCL de una fecha (null = hoy). */
+  ccl: (fecha: string | null) => number | null
+  advertencias: string[]
+}
+
+export interface EntradaModelo {
+  datos: DatosPlanilla
+  precios: PreciosGuardados | undefined
+  historial: Map<string, HistorialTicker>
+  serieCCL: SerieCCL
+  hoy: string
+}
+
+function papel(c: ItemCatalogo): Papel | null {
+  if (!c.ticker) return null
+  return { ticker: c.ticker, empresa: c.empresa || c.ticker, sector: c.sector || '—', pais: c.pais || '—', ratio: c.ratio }
+}
+
+/** Movimientos válidos (las filas con error no entran en los cálculos). */
+export function movimientosValidos(d: DatosPlanilla): Mov[] {
+  const salida: Mov[] = []
+  for (const m of d.movimientos) {
+    if (m.conError || !m.fecha || !m.operacion || !m.ticker) continue
+    if (m.operacion === 'Dividendo') {
+      if (!m.montoUSD) continue
+      salida.push({ fila: m.fila, fecha: m.fecha, operacion: 'Dividendo', ticker: m.ticker, cantidad: 0, montoARS: 0, comisionARS: 0, ccl: 0, montoUSD: m.montoUSD })
+    } else {
+      if (!m.cantidad || !m.ccl) continue
+      salida.push({
+        fila: m.fila, fecha: m.fecha, operacion: m.operacion, ticker: m.ticker, cantidad: m.cantidad,
+        montoARS: m.montoARS ?? 0, comisionARS: m.comisionARS ?? 0, ccl: m.ccl, montoUSD: 0,
+      })
+    }
+  }
+  return ordenar(salida)
+}
+
+export function armarModelo(e: EntradaModelo): Modelo {
+  const catalogo = new Map<string, Papel>()
+  for (const c of e.datos.catalogo) {
+    const p = c.conError ? null : papel(c)
+    if (p && !catalogo.has(p.ticker)) catalogo.set(p.ticker, p)
+  }
+  const movs = movimientosValidos(e.datos).filter((m) => catalogo.has(m.ticker))
+  const precioHoy = (t: string) => {
+    const p = e.precios?.porTicker[t]?.precio
+    return typeof p === 'number' && p > 0 ? p : null
+  }
+  const cclHoy = e.precios?.ccl?.valor ?? null
+
+  const fuentes: Fuentes = {
+    precio: (t, fecha) => (fecha >= e.hoy ? precioHoy(t) : cierreEn(e.historial.get(t), fecha)),
+    dividendosSPY: e.historial.get('SPY')?.dividendos ?? [],
+    ratio: (t) => catalogo.get(t)?.ratio ?? 0,
+  }
+
+  // CCL de fechas pasadas: ArgentinaDatos; respaldo, interpolación entre los
+  // CCL de los movimientos y el de hoy.
+  const puntos: [string, number][] = movs.filter((m) => m.ccl > 0).map((m) => [m.fecha, m.ccl])
+  if (cclHoy) puntos.push([e.hoy, cclHoy])
+  const memo = new Map<string, number | null>()
+  const ccl = (fecha: string | null) => {
+    if (fecha === null || fecha >= e.hoy) return cclHoy
+    if (!memo.has(fecha)) memo.set(fecha, cclEnFecha(e.serieCCL, fecha, puntos)?.valor ?? null)
+    return memo.get(fecha)!
+  }
+
+  const ahora = recorrer(movs, e.hoy, fuentes)
+  const cierres = instantaneas(movs, e.hoy, fuentes)
+  return {
+    hoy: e.hoy,
+    catalogo,
+    movs,
+    dividendos: movs.filter((m) => m.operacion === 'Dividendo'),
+    ahora,
+    cierres,
+    precioHoy,
+    cclHoy,
+    ccl,
+    advertencias: ahora.advertencias,
+  }
+}

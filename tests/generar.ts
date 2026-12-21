@@ -23,3 +23,31 @@ export function planillaGrande(filasDeDatos = 6000): Uint8Array {
   archivos['xl/worksheets/sheet1.xml'] = strToU8(hoja)
   return zipSync(archivos, { level: 6 })
 }
+
+type Valor = string | number | null | undefined
+const xml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+function hojaXML(original: string, filas: Valor[][]): string {
+  const col = (i: number) => String.fromCharCode(65 + i)
+  const datos = filas
+    .map((f, r) => {
+      const celdas = f
+        .map((v, i) => {
+          if (v === null || v === undefined || v === '') return ''
+          const ref = `${col(i)}${r + 1}`
+          return typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${xml(v)}</t></is></c>`
+        })
+        .join('')
+      return `<row r="${r + 1}">${celdas}</row>`
+    })
+    .join('')
+  return original.replace(/<sheetData>[\s\S]*<\/sheetData>/, `<sheetData>${datos}</sheetData>`).replace(/<dimension[^>]*\/>/, '')
+}
+
+/** Planilla con las filas dadas (la primera de cada hoja es el encabezado). */
+export function planillaDe(movimientos: Valor[][], catalogo: Valor[][]): Uint8Array {
+  const archivos = unzipSync(new Uint8Array(readFileSync('ejemplo/google-sheets-android.xlsx')))
+  const d = new TextDecoder()
+  archivos['xl/worksheets/sheet1.xml'] = strToU8(hojaXML(d.decode(archivos['xl/worksheets/sheet1.xml']), movimientos))
+  archivos['xl/worksheets/sheet2.xml'] = strToU8(hojaXML(d.decode(archivos['xl/worksheets/sheet2.xml']), catalogo))
+  return zipSync(archivos, { level: 6 })
+}

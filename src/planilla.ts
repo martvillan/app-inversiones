@@ -24,7 +24,6 @@ export interface Movimiento {
   montoARS: number | null
   comisionARS: number | null
   ccl: number | null
-  moneda: 'ARS' | 'USD' | null
   montoUSD: number | null
   /** Texto original de cada celda, para mostrar "tal como se leyó". */
   crudo: string[]
@@ -58,7 +57,6 @@ export const COLS_MOV = [
   'Monto ARS',
   'Comisión ARS',
   'CCL',
-  'Moneda',
   'Monto USD',
 ] as const
 
@@ -276,7 +274,6 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
           montoARS: null,
           comisionARS: null,
           ccl: null,
-          moneda: null,
           montoUSD: null,
           crudo: COLS_MOV.map((n) => celdaATexto(v(n))),
           conError: false,
@@ -341,10 +338,6 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
         if (!op) err('Operación', 'Obligatoria (Compra, Venta o Dividendo).')
         else if (!m.operacion) err('Operación', `"${texto('Operación')}" no es Compra, Venta ni Dividendo.`)
 
-        // Moneda (si está, tiene que ser ARS o USD)
-        const mon = texto('Moneda').trim().toUpperCase()
-        if (mon === 'ARS' || mon === 'USD') m.moneda = mon
-        else if (mon) err('Moneda', `"${texto('Moneda')}" no es ARS ni USD.`)
 
         if (m.operacion === 'Compra' || m.operacion === 'Venta') {
           m.cantidad = numMayorCero('Cantidad')
@@ -356,17 +349,9 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
           m.cantidad = numOpc('Cantidad')
           m.ccl = numOpc('CCL')
           m.comisionARS = numOpc('Comisión ARS')
-          if (!mon) err('Moneda', 'Obligatoria en un Dividendo (ARS o USD).')
-          if (m.moneda === 'ARS') {
-            m.montoARS = numMayorCero('Monto ARS')
-            m.montoUSD = numOpc('Monto USD')
-          } else if (m.moneda === 'USD') {
-            m.montoUSD = numMayorCero('Monto USD')
-            m.montoARS = numOpc('Monto ARS')
-          } else {
-            m.montoARS = numOpc('Monto ARS')
-            m.montoUSD = numOpc('Monto USD')
-          }
+          m.montoARS = numOpc('Monto ARS')
+          // Los dividendos se cobran siempre en dólares.
+          m.montoUSD = numMayorCero('Monto USD')
         } else {
           m.cantidad = numOpc('Cantidad')
           m.ccl = numOpc('CCL')

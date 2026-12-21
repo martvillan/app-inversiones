@@ -52,7 +52,7 @@ describe('planilla de ejemplo', () => {
     expect(d.catalogo.map((c) => c.ticker)).toEqual(['AAPL', 'KO', 'MSFT', 'VIST', 'BRK.B'])
     expect(d.movimientos).toHaveLength(6)
     expect(d.movimientos[0]).toMatchObject({ fecha: '2026-01-05', operacion: 'Compra', ticker: 'AAPL', cantidad: 40, montoARS: 1234567.89 })
-    expect(d.movimientos[3]).toMatchObject({ operacion: 'Dividendo', moneda: 'USD', montoUSD: 1.23, cantidad: null })
+    expect(d.movimientos[3]).toMatchObject({ operacion: 'Dividendo', montoUSD: 1.23, cantidad: null })
     expect(d.movimientos[4]).toMatchObject({ montoARS: 0, comisionARS: 0, conError: false })
     expect(d.movimientos[5].fecha).toBe('2026-12-31')
   })
@@ -64,7 +64,7 @@ describe('planilla de ejemplo', () => {
     expect(e).toContain('Movimientos|9|C (Ticker)')
     expect(e).toContain('Movimientos|10|D (Cantidad)')
     expect(e).toContain('Movimientos|10|G (CCL)')
-    expect(e).toContain('Movimientos|11|I (Monto USD)')
+    expect(e).toContain('Movimientos|11|H (Monto USD)')
     expect(e).toContain('Movimientos|12|E (Monto ARS)')
     expect(e).toContain('Movimientos|12|F (Comisión ARS)')
     expect(e).toContain('Movimientos|13|B (Operación)')
@@ -82,6 +82,24 @@ describe('planilla de ejemplo', () => {
     expect(d.movimientos).toHaveLength(13)
     expect(d.catalogo).toHaveLength(7)
   })
+})
+
+it('un Dividendo exige Monto USD y una columna Moneda vieja se ignora', () => {
+  const enc = ['Fecha', 'Operación', 'Ticker', 'Cantidad', 'Monto ARS', 'Comisión ARS', 'CCL', 'Moneda', 'Monto USD']
+  const hojas = new Map<string, Hoja>([
+    [
+      'Movimientos',
+      [
+        enc,
+        ['05/03/2026', 'Dividendo', 'KO', null, null, null, null, 'ARS', 3.5],
+        ['06/03/2026', 'Dividendo', 'KO', null, 900, null, null, null, null],
+      ],
+    ],
+    ['Catálogo', [['Ticker', 'Empresa', 'Sector', 'País', 'Ratio'], ['KO', 'Coca-Cola', 'Consumo', 'EE.UU.', 5]]],
+  ])
+  const d = procesarPlanilla(hojas)
+  expect(d.movimientos[0]).toMatchObject({ operacion: 'Dividendo', montoUSD: 3.5, conError: false })
+  expect(d.errores.map((e) => `${e.fila}|${e.columna}|${e.mensaje}`)).toEqual(['3|I (Monto USD)|Obligatorio.'])
 })
 
 it('avisa si faltan hojas o columnas', () => {
@@ -114,6 +132,6 @@ describe('planilla editada con Google Sheets para Android', () => {
     expect(d.movimientos).toHaveLength(9)
     expect(d.catalogo.map((c) => c.ticker)).toEqual(['AAPL', 'MSFT', 'KO', 'SPY', 'MELI'])
     expect(d.movimientos[0]).toMatchObject({ fecha: '2025-03-10', operacion: 'Compra', ticker: 'AAPL', cantidad: 20 })
-    expect(d.movimientos[7]).toMatchObject({ operacion: 'Dividendo', moneda: 'USD', montoUSD: 4.2 })
+    expect(d.movimientos[7]).toMatchObject({ operacion: 'Dividendo', montoUSD: 4.2 })
   })
 })

@@ -11,6 +11,7 @@
     "test:navegador": "vite build && playwright test"
   },
   "dependencies": {
+    "jsvectormap": "1.7.1",
     "read-excel-file": "9.3.26"
   },
   "devDependencies": {
