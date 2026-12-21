@@ -1,4 +1,4 @@
-// Precios en USD y CCL. Fuentes permitidas: Finnhub (vía /api/precios),
+// Precios de hoy en USD y CCL de hoy. Fuentes: Finnhub (vía /api/precios),
 // data912 y DolarApi. No se agregan otras sin consultar.
 import * as db from './db'
 
@@ -6,7 +6,8 @@ const CLAVE_PRECIOS = 'precios'
 export const URL_DOLARAPI_CCL = 'https://dolarapi.com/v1/dolares/contadoconliqui'
 export const URL_DATA912_USA = 'https://data912.com/live/usa_stocks'
 export const URL_DATA912_CCL = 'https://data912.com/live/ccl'
-const MAX_POR_PEDIDO = 60
+// Igual que MAX_TICKERS de functions/api/precios.ts.
+const MAX_POR_PEDIDO = 40
 const TIEMPO_MAX_MS = 20000
 
 export type FuentePrecio = 'Finnhub' | 'data912'

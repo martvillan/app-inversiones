@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: POST /api/precios
 // Consulta Finnhub /quote con la clave guardada en el secreto FINNHUB_KEY.
 // - Solo acepta pedidos del propio sitio.
-// - Hasta 60 tickers por pedido.
+// - Hasta 40 tickers por pedido (Cloudflare gratis: hasta 50 subpedidos por invocación).
 // - Respeta 60 consultas por minuto a Finnhub.
 // - No repite la consulta de un ticker por 15 minutos.
 // La clave nunca se devuelve ni se registra.
@@ -13,7 +13,7 @@ interface Env {
 type Resultado = { precio: number; hora: number; desdeCache: boolean } | { error: string }
 type Guardado = { precio: number; hora: number } | { error: string }
 
-const MAX_TICKERS = 60
+const MAX_TICKERS = 40
 const LIMITE_POR_MINUTO = 60
 const TTL_MS = 15 * 60 * 1000
 const CONCURRENCIA = 4
