@@ -1,11 +1,11 @@
 // Pantallas con los datos inventados del prototipo y las fuentes simuladas.
 import { expect, test, type Page } from '@playwright/test'
-import { FUERA_DE_MOVIMIENTOS, P, PAISES_EN_INGLES, planillaPrototipo, simularFuentes } from './simulacion'
+import { FUERA_DE_MOVIMIENTOS, P, PAISES_EN_INGLES, planillaPrototipo, simularFuentes, type OpcionesHistorial } from './simulacion'
 
 const CAPTURAS = process.env.CAPTURAS // carpeta para guardar capturas (opcional)
 const HOY = new Date(`${P.HOY}T12:00:00-03:00`)
 
-async function preparar(page: Page, sinPrecio: string[] = []) {
+async function preparar(page: Page, sinPrecio: string[] = [], oh: OpcionesHistorial = {}) {
   const errores: string[] = []
   page.on('pageerror', (e) => errores.push(String(e)))
   page.on('console', (m) => {
@@ -16,7 +16,7 @@ async function preparar(page: Page, sinPrecio: string[] = []) {
     delete (window as unknown as Record<string, unknown>).showOpenFilePicker
     delete (Window.prototype as unknown as Record<string, unknown>).showOpenFilePicker
   })
-  const contadores = await simularFuentes(page, sinPrecio)
+  const contadores = await simularFuentes(page, sinPrecio, oh)
   return { errores, contadores }
 }
 
@@ -363,5 +363,66 @@ test('una versión nueva de la app no pierde el historial de Tiingo ni la cola d
   await page.reload()
   await expect.poll(() => contadores.historial.length).toBeGreaterThan(45)
   await expect.poll(() => new Set(contadores.historial).size).toBe(contadores.historial.length)
+  expect(errores).toEqual([])
+})
+
+test('historial: una cola de otra lista (versión anterior u otro archivo) se alinea y se piden mis papeles', async ({ page }) => {
+  const { errores, contadores } = await preparar(page)
+  await page.goto('/')
+  // Como la dejó una versión anterior: tanda de este mes armada con otra lista.
+  const viejos = Array.from({ length: 98 }, (_, i) => ({ ticker: `VIEJO${i}`, desde: '2025-06-02', hasta: '2026-11-30' }))
+  await page.evaluate(
+    (cola) =>
+      new Promise<void>((ok, mal) => {
+        const r = indexedDB.open('app-inversiones', 2)
+        r.onupgradeneeded = () => {
+          if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv')
+          if (!r.result.objectStoreNames.contains('historial')) r.result.createObjectStore('historial')
+        }
+        r.onerror = () => mal(r.error)
+        r.onsuccess = () => {
+          const tx = r.result.transaction('kv', 'readwrite')
+          tx.objectStore('kv').put({ registro: [], pausaHasta: 0, tanda: '2026-11-30', cola, sinDatos: {} }, 'tiingo')
+          tx.oncomplete = () => {
+            r.result.close()
+            ok()
+          }
+        }
+      }),
+    viejos,
+  )
+  await cargarPlanilla(page)
+  await expect.poll(() => contadores.historial.length).toBe(45)
+  expect(contadores.historial.filter((t) => t.startsWith('VIEJO'))).toEqual([])
+  const propios = [...new Set(P.MOV.map((m) => m.t))]
+  expect(contadores.historial.filter((t) => propios.includes(t)).length).toBeGreaterThan(5)
+  await page.click('#btn-archivo')
+  const he = page.locator('#historial-estado')
+  await expect(he).toContainText(/Último envío \(\d\d\/\d\d\/\d{4} \d\d:\d\d\): 45 pedidos: 45 con datos, 0 vacíos, 0 con error\. De tus papeles: \d+ pedidos: \d+ con datos, 0 vacíos, 0 con error\./)
+  await expect(he).toContainText(/Pendientes: \d+ pedidos \(\d+ de tus papeles\)/)
+  await expect(he).not.toContainText('Último error')
+  expect(errores).toEqual([])
+})
+
+test('historial: papeles vacíos y con error se ven en la sección Historial', async ({ page }) => {
+  const { errores, contadores } = await preparar(page, [], { vacios: ['KO'], errores: { AAPL: 'Tiingo: HTTP 500 — falla de prueba' } })
+  await cargarPlanilla(page)
+  await expect.poll(() => contadores.historial.length).toBe(45)
+  // Una hora después sigue con el resto (y vuelve a intentar AAPL).
+  await page.clock.setFixedTime(new Date(HOY.getTime() + 61 * 60_000))
+  await page.reload()
+  await expect.poll(() => contadores.historial.length).toBeGreaterThan(45)
+  await expect.poll(() => contadores.historial.includes('KO') && contadores.historial.includes('AAPL')).toBe(true)
+  await page.click('#btn-archivo')
+  const he = page.locator('#historial-estado')
+  await expect(he).toContainText('Tiingo no devolvió cierres de: KO')
+  await expect(he).toContainText(/Último error de Tiingo \(.*\): AAPL: Tiingo: HTTP 500 — falla de prueba/)
+  await expect(he).toContainText(/Último envío .*\d+ con error/)
+  // KO (vacío) y AAPL (error) no cuentan como completos.
+  const total = new Set([...P.MOV.map((m) => m.t).filter((t) => P.CAT[t]), 'SPY']).size
+  await expect(he).toContainText(`: ${total - 2} de ${total} papeles.`)
+  // El error figura una sola vez.
+  expect((await he.innerText()).split('falla de prueba').length).toBe(2)
+  await captura(page, 'historial-diagnostico', false)
   expect(errores).toEqual([])
 })

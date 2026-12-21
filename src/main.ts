@@ -198,18 +198,34 @@ function pintarHojaArchivo() {
   const movs = lectura ? movimientosValidos(lectura.datos) : []
   if (!movs.length || !tiingo) he.textContent = 'Sin datos'
   else {
-    const primera = movs[0].fecha
+    const primera = movs[0].fecha // ordenados por fecha: la más vieja
     const hasta = tiingo.tanda || finMesAnterior(hoyISO())
-    const propios = [...tickersPropios(), SPY]
-    const completos = propios.filter((t) => historial.get(t)?.rangos.some((r) => r.desde <= primera && r.hasta >= hasta)).length
+    const propios = [...new Set([...tickersPropios(), SPY])]
+    const cubre = (t: string) => !!historial.get(t)?.rangos.some((r) => r.desde <= primera && r.hasta >= hasta)
+    const conCierres = (t: string) => (historial.get(t)?.cierres.length ?? 0) > 0
+    const completos = propios.filter((t) => cubre(t) && conCierres(t)).length
     he.append(h('div', undefined, `Cierres hasta ${fechaAR(hasta)}: ${completos} de ${propios.length} papeles.`))
     if (tiingo.cola.length) {
       const prox = proximoLugar(tiingo, Date.now())
-      he.append(h('div', 'cap', `Pendientes: ${tiingo.cola.length} pedidos${prox ? `; siguen desde las ${hora(prox)}` : avanzando ? '; pidiendo…' : ''}.`))
+      const enCola = new Set(propios)
+      const deTus = new Set(tiingo.cola.filter((p) => enCola.has(p.ticker)).map((p) => p.ticker)).size
+      he.append(
+        h('div', 'cap', `Pendientes: ${tiingo.cola.length} ${tiingo.cola.length === 1 ? 'pedido' : 'pedidos'} (${deTus} de tus papeles)${prox ? `; siguen desde las ${hora(prox)}` : avanzando ? '; pidiendo…' : ''}.`),
+      )
     }
+    const u = tiingo.ultimoEnvio
+    if (u) {
+      const c = (x: { pedidos: number; conDatos: number; vacios: number; conError: number }) =>
+        `${x.pedidos} ${x.pedidos === 1 ? 'pedido' : 'pedidos'}: ${x.conDatos} con datos, ${x.vacios} ${x.vacios === 1 ? 'vacío' : 'vacíos'}, ${x.conError} con error`
+      he.append(h('div', 'cap', `Último envío (${fechaHora(u.momento)}): ${c(u)}. De tus papeles: ${c(u.propios)}.`))
+    }
+    const vacios = propios.filter((t) => cubre(t) && !conCierres(t))
+    if (vacios.length) he.append(h('div', 'error', `Tiingo no devolvió cierres de: ${vacios.join(', ')}`))
     const sinDatos = propios.filter((t) => tiingo!.sinDatos[t])
     if (sinDatos.length) he.append(h('div', 'error', `Tiingo no tiene: ${sinDatos.join(', ')}`))
-    if (erroresHistorial.length) he.append(h('ul', 'errores', ...erroresHistorial.map((e) => h('li', undefined, e))))
+    if (tiingo.ultimoError) he.append(h('div', 'error', `Último error de Tiingo (${fechaHora(tiingo.ultimoError.momento)}): ${tiingo.ultimoError.texto}`))
+    const otros = erroresHistorial.filter((e) => e !== tiingo!.ultimoError?.texto)
+    if (otros.length) he.append(h('ul', 'errores', ...otros.map((e) => h('li', undefined, e))))
   }
   const ce = $('ccl-historial-estado')
   vaciar(ce)
@@ -397,7 +413,8 @@ async function avanzar() {
     const [r] = await Promise.all([
       avanzarHistorial({
         tickers: tickersAPedir(tickersPropios(), relleno().tickers),
-        primeraFecha: movs[0].fecha,
+        relleno: relleno().tickers,
+        primeraFecha: movs[0].fecha, // ordenados por fecha: la más vieja
         fechasOperacion: movs.filter((m) => m.operacion !== 'Dividendo').map((m) => m.fecha),
         hoy,
       }),

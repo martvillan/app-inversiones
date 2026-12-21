@@ -10,6 +10,7 @@ import {
   type Cobertura,
   type Entrada,
   type EstadoTiingo,
+  type ConteoEnvio,
   type Pedido,
 } from './planificador'
 import { MAX_POR_PEDIDO, pedirHistorial, type ResultadoHistorial } from './tiingo'
@@ -117,6 +118,38 @@ export function aplicarRespuestas(
   return { estado: { ...e, cola: e.cola.filter((p) => !resueltos.has(p)), sinDatos, pausaHasta }, exitos, errores }
 }
 
+const conteoVacio = (): ConteoEnvio => ({ pedidos: 0, conDatos: 0, vacios: 0, conError: 0 })
+
+/**
+ * Cuenta un envío: con datos (al menos un cierre), vacíos (respuesta correcta
+ * sin cierres) y con error (cualquier error, o sin respuesta: `resultados`
+ * null si falló el llamado entero). Sin montos.
+ */
+export function contarEnvio(
+  lote: Pedido[],
+  resultados: Record<string, ResultadoHistorial> | null,
+  esPropio: (t: string) => boolean,
+): { total: ConteoEnvio; propios: ConteoEnvio } {
+  const total = conteoVacio()
+  const propios = conteoVacio()
+  for (const p of lote) {
+    const r = resultados?.[p.ticker]
+    const clase: keyof ConteoEnvio = !r || 'error' in r ? 'conError' : r.cierres.length ? 'conDatos' : 'vacios'
+    for (const c of esPropio(p.ticker) ? [total, propios] : [total]) {
+      c.pedidos++
+      c[clase]++
+    }
+  }
+  return { total, propios }
+}
+
+const sumarConteo = (a: ConteoEnvio, b: ConteoEnvio): ConteoEnvio => ({
+  pedidos: a.pedidos + b.pedidos,
+  conDatos: a.conDatos + b.conDatos,
+  vacios: a.vacios + b.vacios,
+  conError: a.conError + b.conError,
+})
+
 // ---------- Con IndexedDB ----------
 
 export async function estadoTiingo(): Promise<EstadoTiingo> {
@@ -157,6 +190,17 @@ async function avanzar(entrada: Omit<Entrada, 'cobertura'>, ahora: number): Prom
   const tanda = siguientes(estado, ahora)
   const errores: string[] = []
   let pedidos = 0
+  const relleno = new Set(entrada.relleno ?? [])
+  const esPropio = (t: string) => !relleno.has(t) && t !== 'SPY'
+  let total = conteoVacio()
+  let propios = conteoVacio()
+  const anotarEnvio = (lote: Pedido[], res: Record<string, ResultadoHistorial> | null, error: string | null) => {
+    const c = contarEnvio(lote, res, esPropio)
+    total = sumarConteo(total, c.total)
+    propios = sumarConteo(propios, c.propios)
+    estado = { ...estado, ultimoEnvio: { momento: ahora, ...total, propios } }
+    if (error) estado = { ...estado, ultimoError: { momento: ahora, texto: error } }
+  }
   for (let i = 0; i < tanda.length; i += MAX_POR_PEDIDO) {
     const lote = tanda.slice(i, i + MAX_POR_PEDIDO)
     estado = anotarPedidos(estado, lote.length, ahora)
@@ -166,7 +210,10 @@ async function avanzar(entrada: Omit<Entrada, 'cobertura'>, ahora: number): Prom
     try {
       resultados = await pedirHistorial(lote)
     } catch (e) {
-      errores.push(e instanceof Error ? e.message : String(e))
+      const texto = e instanceof Error ? e.message : String(e)
+      errores.push(texto)
+      anotarEnvio(lote, null, texto)
+      await db.guardar(CLAVE_ESTADO, estado)
       break
     }
     const r = aplicarRespuestas(estado, lote, resultados, ahora)
@@ -179,6 +226,14 @@ async function avanzar(entrada: Omit<Entrada, 'cobertura'>, ahora: number): Prom
     }
     estado = r.estado
     errores.push(...r.errores)
+    const conError = lote.map((p) => resultados[p.ticker]).filter((x): x is { error: string } => !!x && 'error' in x)
+    const sinRespuesta = lote.filter((p) => !resultados[p.ticker]).map((p) => p.ticker)
+    const ultimo = conError.length
+      ? `${lote.find((p) => resultados[p.ticker] === conError[conError.length - 1])!.ticker}: ${conError[conError.length - 1].error}`
+      : sinRespuesta.length
+        ? `/api/historial no respondió por ${sinRespuesta.join(', ')}`
+        : null
+    anotarEnvio(lote, resultados, ultimo)
     await db.guardar(CLAVE_ESTADO, estado)
     if (estado.pausaHasta > ahora) break
   }
