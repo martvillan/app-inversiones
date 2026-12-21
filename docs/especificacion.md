@@ -211,11 +211,11 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - Botones y zonas táctiles de al menos 44 px; números alineados; mismas etiquetas en toda la app.
 - Gráficos dibujados en SVG dentro de la app. Mapa con una librería libre instalada con npm (el prototipo usa el mapa mundial de jsvectormap, licencia MIT).
 - Cuando no hay datos: «Sin datos».
-- **Ícono:** cuadrado #16161a con esquinas redondeadas, una línea de evolución clara (#ececf1) y un punto violeta (#7f5af0) al final. Fuente: `public/icono.svg`; los PNG se generan con `scripts/iconos.mjs`:
-  - 192 y 512 px;
-  - favicon de 32 px;
-  - apple-touch-icon de 180 px, a sangre;
-  - versión maskable para Android (192 y 512 px): fondo #16161a a sangre, sin esquinas, con el dibujo achicado al 80 % para que entre en la zona segura.
+- **Ícono:** cuadrado #16161a con esquinas redondeadas, una línea de evolución clara (#ececf1) y un punto violeta (#7f5af0) al final. Diseño en `scripts/icono-dibujo.mjs`; `scripts/iconos.mjs` genera `public/icono.svg` y los PNG (con `--vistas`, también vistas recortadas en círculo en `docs/iconos/`):
+  - el dibujo (línea y punto) se centra por el menor círculo que lo contiene y se achica para que entre completo, con margen, en un recorte redondo;
+  - común (192 y 512 px, favicon de 32 px): el dibujo llega a ~44 de 120 desde el centro, dentro del círculo inscripto (60);
+  - apple-touch-icon de 180 px: igual, a sangre;
+  - maskable para Android (192 y 512 px): fondo #16161a a sangre, sin esquinas; el dibujo llega a ~30 de 120, dentro del círculo central que muestra Android (72 de 108 dp: radio 40 de 120).
 - **Nombre de la app** (instalada y título de la página): «Inversiones».
 - `theme_color` y `background_color` del manifest: #16161a.
 - **Tema** (Configuración, en la ventana del ícono del archivo): Oscuro u OLED.

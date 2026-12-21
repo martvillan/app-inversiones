@@ -1,31 +1,12 @@
-// Genera los íconos de la PWA a partir del diseño en SVG (public/icono.svg).
-// Uso: node scripts/iconos.mjs   (usa el Chromium de Playwright, sin internet)
-import { writeFileSync } from 'node:fs'
+// Genera los íconos de la PWA a partir del diseño (scripts/icono-dibujo.mjs).
+// Uso: node scripts/iconos.mjs            (usa el Chromium de Playwright, sin internet)
+//      node scripts/iconos.mjs --vistas   (además, vistas recortadas en círculo en docs/iconos/)
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { ESCALA_COMUN, ESCALA_MASKABLE, svgComun, svgSangre } from './icono-dibujo.mjs'
 
-const FONDO = '#16161a'
-const DIBUJO = `<polyline points="28,88 55,60 72,74 94,40" fill="none"
-    stroke="#ececf1" stroke-width="10"
-    stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="96" cy="36" r="8" fill="#7f5af0"/>`
-
-// Ícono común: cuadrado con esquinas redondeadas (el diseño tal cual).
-const comun = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <rect width="120" height="120" rx="26" fill="${FONDO}"/>
-  ${DIBUJO}
-</svg>
-`
-// A sangre, sin esquinas: para apple-touch-icon (iOS redondea por su cuenta).
-const sangre = (escala) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <rect width="120" height="120" fill="${FONDO}"/>
-  <g transform="translate(60 60) scale(${escala}) translate(-60 -60)">
-  ${DIBUJO}
-  </g>
-</svg>
-`
-// Maskable: el dibujo achicado al 80 % para que entre en la zona segura
-// (círculo de radio 40 % del ícono): el punto más lejano queda a ~41 de 48.
-const maskable = sangre(0.8)
+const comun = svgComun()
+const maskable = svgSangre(ESCALA_MASKABLE)
 
 writeFileSync('public/icono.svg', comun)
 
@@ -34,9 +15,30 @@ const salidas = [
   ['public/icono-512.png', comun, 512],
   ['public/icono-maskable-192.png', maskable, 192],
   ['public/icono-maskable-512.png', maskable, 512],
-  ['public/apple-touch-icon.png', sangre(1), 180],
+  ['public/apple-touch-icon.png', svgSangre(ESCALA_COMUN), 180],
   ['public/favicon-32.png', comun, 32],
 ]
+
+// Vistas para revisar el recorte redondo:
+// - maskable como lo muestra Android: solo el círculo central de 72 de 108 dp
+//   (radio 40 de 120), agrandado a todo el ícono;
+// - común recortado por el círculo inscripto (radio 60).
+// «antes» es el diseño anterior: común sin achicar y maskable al 80 %,
+// ambos centrados en (60, 60).
+const recorte = (svg, r) =>
+  svg
+    .replace('viewBox="0 0 120 120"', `viewBox="${60 - r} ${60 - r} ${2 * r} ${2 * r}"`)
+    .replace('>', `><defs><clipPath id="c"><circle cx="60" cy="60" r="${r}"/></clipPath></defs><g clip-path="url(#c)">`)
+    .replace(/<\/svg>\s*$/, '</g></svg>')
+if (process.argv.includes('--vistas')) {
+  mkdirSync('docs/iconos', { recursive: true })
+  salidas.push(
+    ['docs/iconos/maskable-antes.png', recorte(svgSangre(0.8, [60, 60]), 40), 192],
+    ['docs/iconos/maskable-despues.png', recorte(maskable, 40), 192],
+    ['docs/iconos/comun-antes.png', recorte(svgComun(1, [60, 60]), 60), 192],
+    ['docs/iconos/comun-despues.png', recorte(comun, 60), 192],
+  )
+}
 
 const navegador = await chromium.launch()
 const pagina = await navegador.newPage()
