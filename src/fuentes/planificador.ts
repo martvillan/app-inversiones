@@ -127,6 +127,12 @@ export interface Entrada {
   /** Fechas de compras y ventas. */
   fechasOperacion: string[]
   hoy: string
+  /**
+   * Última compra a cero (cambio de ratio) por ticker. Si es posterior a lo
+   * descargado, ese papel se pide hasta ayer sin esperar a la tanda mensual,
+   * para conocer el split de Tiingo que la explica.
+   */
+  cambiosRatio?: Record<string, string>
   /** Rangos ya guardados por ticker. */
   cobertura: Record<string, Cobertura[] | undefined>
   azar?: () => number
@@ -171,12 +177,18 @@ export function encolar(e: EstadoTiingo, en: Entrada): EstadoTiingo {
     const mensual = tanda < cierre
     const hasta = mensual ? cierre : tanda
     const nuevos: Pedido[] = []
+    const ayer = sumarDias(en.hoy, -1)
+    let hastaRelleno = hasta
     for (const t of en.tickers) {
       if (e.sinDatos[t]) continue
       // Fuera de la tanda mensual, lo que ya está en la cola cuenta como pedido.
       const rangos = mensual ? (en.cobertura[t] ?? []) : [...(en.cobertura[t] ?? []), ...cola.filter((p) => p.ticker === t)]
-      const f = faltante(t, rangos, primera, hasta)
+      // Compra a cero posterior a lo descargado (o pedido): hasta ayer.
+      const cambio = en.cambiosRatio?.[t]
+      const extender = !!cambio && cambio > hasta && cambio <= ayer && !cubre(rangos, cambio)
+      const f = faltante(t, rangos, primera, extender ? ayer : hasta)
       if (f) nuevos.push(f)
+      if (extender) hastaRelleno = ayer
     }
     if (!mensual) {
       // Un papel propio nunca va solo: relleno hasta igualarlos (mínimo 5).
@@ -185,10 +197,10 @@ export function encolar(e: EstadoTiingo, en: Entrada): EstadoTiingo {
       let faltan = propios ? Math.max(MIN_RELLENO, propios) - conRelleno : 0
       if (faltan > 0) {
         const ocupados = new Set([...nuevos, ...cola].map((p) => p.ticker))
-        const desde = `${hasta.slice(0, 7)}-01`
+        const desde = `${hastaRelleno.slice(0, 7)}-01`
         for (const t of mezclar([...relleno].filter((t) => !ocupados.has(t) && !e.sinDatos[t]), en.azar)) {
           if (faltan-- <= 0) break
-          nuevos.push({ ticker: t, desde, hasta })
+          nuevos.push({ ticker: t, desde, hasta: hastaRelleno })
         }
       }
     }

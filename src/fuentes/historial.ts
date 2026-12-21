@@ -23,6 +23,24 @@ export interface HistorialTicker {
   cierres: [string, number][]
   /** [fecha ISO, dividendo por acción en USD], ordenado por fecha. */
   dividendos: [string, number][]
+  /**
+   * [fecha ISO, factor] de cada split que informa Tiingo (25 = split 25:1).
+   * Falta en lo guardado por versiones anteriores: ese historial se vuelve a pedir.
+   */
+  splits?: [string, number][]
+}
+
+/** El historial guardado trae los splits (lo de versiones anteriores, no). */
+export const conSplits = (h: HistorialTicker | undefined): boolean => !!h && Array.isArray(h.splits)
+
+/**
+ * Producto de los factores de split posteriores a una fecha: el cierre sin
+ * ajustar de esa fecha ÷ este factor = precio en acciones de hoy.
+ */
+export function factorSplitsDesde(h: HistorialTicker | undefined, fecha: string): number {
+  let f = 1
+  for (const [d, x] of h?.splits ?? []) if (d > fecha) f *= x
+  return f
 }
 
 const CLAVE_ESTADO = 'tiingo'
@@ -53,13 +71,26 @@ function unirSerie(a: [string, number][], b: [string, number][]): [string, numbe
 export function sumarResultado(
   h: HistorialTicker | undefined,
   p: Pedido,
-  r: { cierres: [string, number][]; dividendos: [string, number][] },
+  r: { cierres: [string, number][]; dividendos: [string, number][]; splits?: [string, number][] },
 ): HistorialTicker {
+  // Respuesta sin splits (función de una versión anterior): se guarda sin
+  // splits, así se vuelve a pedir cuando la función los devuelva.
+  if (!Array.isArray(r.splits)) {
+    return {
+      ticker: p.ticker,
+      rangos: unirRangos([...(h?.rangos ?? []), { desde: p.desde, hasta: p.hasta }]),
+      cierres: unirSerie(h?.cierres ?? [], r.cierres),
+      dividendos: unirSerie(h?.dividendos ?? [], r.dividendos),
+    }
+  }
+  // Lo guardado sin splits (versión anterior) se descarta: se vuelve a pedir entero.
+  const previo = conSplits(h) ? h : undefined
   return {
     ticker: p.ticker,
-    rangos: unirRangos([...(h?.rangos ?? []), { desde: p.desde, hasta: p.hasta }]),
-    cierres: unirSerie(h?.cierres ?? [], r.cierres),
-    dividendos: unirSerie(h?.dividendos ?? [], r.dividendos),
+    rangos: unirRangos([...(previo?.rangos ?? []), { desde: p.desde, hasta: p.hasta }]),
+    cierres: unirSerie(previo?.cierres ?? [], r.cierres),
+    dividendos: unirSerie(previo?.dividendos ?? [], r.dividendos),
+    splits: unirSerie(previo?.splits ?? [], r.splits),
   }
 }
 
@@ -184,7 +215,8 @@ export function avanzarHistorial(entrada: Omit<Entrada, 'cobertura'>, ahora = Da
 
 async function avanzar(entrada: Omit<Entrada, 'cobertura'>, ahora: number): Promise<ResultadoAvance> {
   const hs = await historiales()
-  const cobertura = Object.fromEntries([...hs].map(([t, h]) => [t, h.rangos]))
+  // Lo guardado sin splits (versión anterior) cuenta como no descargado.
+  const cobertura = Object.fromEntries([...hs].map(([t, h]) => [t, conSplits(h) ? h.rangos : []]))
   let estado = encolar(await estadoTiingo(), { ...entrada, cobertura })
   await db.guardar(CLAVE_ESTADO, estado)
   const tanda = siguientes(estado, ahora)

@@ -5,6 +5,8 @@ import { registrarServiceWorker, versionServiceWorker } from './actualizacion'
 import { actualizarCCLHistorial, cclHistorialGuardado, type CCLHistorialGuardado } from './fuentes/cclHistorial'
 import { avanzarHistorial, estadoTiingo, historiales, type HistorialTicker } from './fuentes/historial'
 import { finMesAnterior, proximoLugar, sumarDias, type EstadoTiingo } from './fuentes/planificador'
+import { esCambioDeRatio, revisarRatios } from './calculo/ratios'
+import { conSplits } from './fuentes/historial'
 import { armarModelo, controlMovimientos, movimientosValidos, type Modelo } from './modelo'
 import * as precios from './precios'
 import type { PreciosGuardados, ResultadoActualizacion } from './precios'
@@ -114,6 +116,52 @@ function relleno() {
   return rellenoEfectivo(tickersPropios(), lectura?.datos.relleno)
 }
 
+/** «1:25» para un split 25:1 (y «4:1» para uno inverso de 1 cada 4). */
+const textoSplit = (f: number) => (f >= 1 ? `${cantidad(f)}:1` : `1:${cantidad(1 / f)}`)
+
+/**
+ * Cambios de ratio (compras a cero) y splits de Tiingo de cada papel de
+ * Movimientos, sin montos: para revisar que cada cambio esté bien cargado.
+ */
+function pintarCambiosRatio() {
+  const filas: HTMLElement[] = []
+  const avisos: HTMLElement[] = []
+  const movs = lectura ? movimientosValidos(lectura.datos) : []
+  const ratios = new Map((lectura?.datos.catalogo ?? []).filter((c) => !c.conError && c.ticker && c.ratio).map((c) => [c.ticker!, c.ratio!]))
+  for (const t of [...new Set(movs.map((m) => m.ticker))].sort()) {
+    const ratio = ratios.get(t)
+    if (!ratio) continue
+    const h0 = historial.get(t)
+    const r = revisarRatios(movs.filter((m) => m.ticker === t), ratio, conSplits(h0) ? h0!.splits : undefined)
+    for (const c of r.cambios)
+      filas.push(
+        h(
+          'tr',
+          undefined,
+          h('td', undefined, t),
+          h('td', undefined, fechaAR(c.fecha)),
+          h('td', undefined, `${cantidad(c.antes)} → ${cantidad(c.despues)}`),
+          h('td', undefined, c.ratioViejo === null ? '—' : cantidad(Math.round(c.ratioViejo * 1e4) / 1e4)),
+          h('td', undefined, cantidad(c.ratioNuevo)),
+          h('td', undefined, c.split ? `${fechaAR(c.split.fecha)} (${textoSplit(c.split.factor)})` : r.splitsConocidos ? 'ninguno' : 'sin datos todavía'),
+          h('td', undefined, c.nota),
+        ),
+      )
+    if (!r.splitsConocidos && r.cambios.length)
+      avisos.push(h('div', 'aviso', `${t}: faltan los splits de Tiingo; su valor antes del ${fechaAR(r.cambios[r.cambios.length - 1].fecha)} figura «Sin datos» hasta que se vuelva a descargar su historial.`))
+    for (const s of r.splitsSinCambio)
+      avisos.push(h('div', 'error', `${t}: split ${textoSplit(s.factor)} en EE.UU. el ${fechaAR(s.fecha)} sin compra a cero: ¿falta cargar los CEDEARs recibidos?`))
+  }
+  $('ratios').hidden = !filas.length && !avisos.length
+  vaciar(
+    $('tabla-ratios'),
+    h('tr', undefined, ...['Ticker', 'Compra a cero', 'CEDEARs', 'Ratio viejo (calc.)', 'Ratio nuevo', 'Split (Tiingo)', 'Nota'].map((x) => h('th', undefined, x))),
+    ...filas,
+  )
+  $('tabla-ratios').hidden = !filas.length
+  vaciar($('ratios-avisos'), ...avisos)
+}
+
 function pintarHojaArchivo() {
   // Planilla
   const info = $('archivo-info')
@@ -161,6 +209,8 @@ function pintarHojaArchivo() {
     ? `Papeles de relleno usados: ${r.tickers.length} (${r.origen === 'hoja' ? 'de la hoja «Relleno»' : 'lista fija; la planilla no tiene hoja «Relleno»'}).`
     : ''
   $('relleno-lista').textContent = lectura && r.tickers.length ? [...r.tickers].sort().join(', ') : ''
+
+  pintarCambiosRatio()
 
   const adv = modelo?.advertencias ?? []
   $('advertencias').hidden = !adv.length
@@ -416,6 +466,7 @@ async function avanzar() {
         relleno: relleno().tickers,
         primeraFecha: movs[0].fecha, // ordenados por fecha: la más vieja
         fechasOperacion: movs.filter((m) => m.operacion !== 'Dividendo').map((m) => m.fecha),
+        cambiosRatio: Object.fromEntries(movs.filter(esCambioDeRatio).map((m) => [m.ticker, m.fecha])), // ordenados: queda la última
         hoy,
       }),
       actualizarCCLHistorial(sumarDias(finMesAnterior(hoy), -4)).then((c) => (cclHist = c)),

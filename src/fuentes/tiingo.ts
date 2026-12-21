@@ -11,7 +11,7 @@ export interface PedidoHistorial {
 }
 
 export type ResultadoHistorial =
-  | { cierres: [string, number][]; dividendos: [string, number][]; desdeCache?: boolean }
+  | { cierres: [string, number][]; dividendos: [string, number][]; splits?: [string, number][]; desdeCache?: boolean }
   | { error: string; limite?: boolean }
 
 /** Pide hasta MAX_POR_PEDIDO rangos en un solo llamado. */

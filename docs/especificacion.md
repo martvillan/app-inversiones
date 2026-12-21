@@ -110,10 +110,13 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
 | Precio de hoy (u$s) | Finnhub `/quote` | data912 `/live/usa_stocks` |
 | Cierres diarios pasados (u$s) | Tiingo, precios diarios | — |
 | Dividendos de SPY | Tiingo, campo de dividendo en efectivo de los precios diarios | — |
+| Splits en EE.UU. | Tiingo, campo de factor de split de los precios diarios | — |
 
 - **Historial (Tiingo):** se guarda en IndexedDB. Un pedido por ticker. Respetar los límites del plan gratis (50 pedidos por hora, 1.000 por día); la app se pone un tope propio más bajo (45 por hora, 900 por día) y, si Tiingo responde 429, espera a la hora siguiente.
   - **Primera descarga:** cierres de todos los tickers (Movimientos, SPY y relleno) desde la primera operación hasta el último cierre de mes. Se completa de a poco cada vez que se abre la app, respetando el límite por hora; mientras tanto se muestra lo que ya haya.
   - **Sin actualización diaria.** Una vez por mes, después de cada cierre de mes, se piden los cierres que falten de todos los tickers (Movimientos, SPY y relleno), en una sola tanda.
+  - **Splits:** cada respuesta trae también los splits del rango (fecha y factor). El historial guardado por una versión anterior, sin splits, cuenta como no descargado y se vuelve a pedir completo una vez.
+  - **Compra a cero posterior a lo descargado:** ese papel se pide hasta ayer sin esperar a la tanda mensual (con relleno, como un papel nuevo), para conocer el split que la explica.
   - **Operación con fecha nueva:** solo se pide SPY (su cierre de ese día y sus dividendos). El precio del papel no hace falta: el costo sale de la planilla.
   - **La cola se alinea con la lista actual en cada vuelta:**
     - se sacan los pedidos de tickers que ya no están (otro archivo, una versión anterior que pedía el catálogo entero, relleno cambiado);
@@ -151,7 +154,18 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 - **Precio promedio (u$s por acción)** = costo ÷ acciones.
 - **Resultado del papel** = valor − costo + dividendos del papel. El % es sobre el costo. (En Análisis, los dividendos cuentan solo con la tilde «Con dividendos».)
 - **Rendimiento por dividendos** = dividendos de los últimos 12 meses ÷ costo.
-- **Ratio en fechas pasadas:** cuando hay un cambio de ratio (compra con monto 0), el ratio anterior = ratio actual × cantidad antes ÷ cantidad después. Se usa para valuar fechas anteriores al cambio.
+- **Fechas pasadas, en unidades de hoy** (evolución, cierres mensuales, resultado por período y la comparación contra SPY):
+  - **Cantidades:** cuando hay un cambio de ratio (compra con monto 0 y tenencia previa), el ratio anterior = ratio actual × cantidad antes ÷ cantidad después. Así la tenencia de antes queda expresada en CEDEARs de hoy.
+  - **Precios:** el cierre de Tiingo de una fecha pasada se divide por el producto de los splits en EE.UU. posteriores a esa fecha (solo splits, no dividendos). Así queda expresado en acciones de hoy.
+  - Con las dos cosas, el valor de la tenencia no salta ni con el split ni con la acreditación de los CEDEARs nuevos, sea cual sea el papel.
+  - **Entre el split en EE.UU. y la compra a cero** (la acreditación puede demorar días): la tenencia se valúa como si los CEDEARs nuevos ya estuvieran acreditados desde el split. Lo que se tiene en dólares no cambió; solo cambió la unidad.
+  - **Cambio de ratio del CEDEAR sin split en EE.UU.:** no hay ajuste de precio; solo cambia el ratio.
+  - **Sin los splits todavía** (historial guardado por una versión anterior, mientras se vuelve a descargar): un papel con compra a cero figura «Sin datos» en las fechas anteriores a su último cambio, en vez de un valor posiblemente equivocado. La ventana del archivo lo avisa.
+- **Cambios de ratio** (ventana del archivo, sin montos): por cada papel de Movimientos con compra a cero y tenencia previa, una fila con ticker, fecha de la compra a cero, CEDEARs antes → después, ratio viejo calculado (= ratio nuevo × antes ÷ después × split), ratio nuevo (el del Catálogo, o el que sigue si hubo varios), split de Tiingo asociado (el más cercano dentro de ±60 días, con fecha y factor; «ninguno» o «sin datos todavía») y una nota:
+  - «Split X:1 en EE.UU.; acreditado N días después»;
+  - «Cambio de ratio del CEDEAR, sin split en EE.UU.»;
+  - si el split y los CEDEARs no se multiplicaron por lo mismo, que también cambió el ratio del CEDEAR.
+  - Además, cada split de Tiingo con tenencia y sin compra a cero cerca: «split … sin compra a cero: ¿falta cargar los CEDEARs recibidos?».
 
 ### 5.2 Cartera
 
@@ -166,7 +180,7 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 ### 5.3 Contra SPY
 
-- **SPY equivalentes de una compra** = Monto ARS ÷ CCL ÷ cierre de SPY ese día. Las compras por cambio de ratio suman 0.
+- **SPY equivalentes de una compra** = Monto ARS ÷ CCL ÷ cierre de SPY ese día. Las compras por cambio de ratio suman 0. El cierre y los dividendos de SPY se ajustan por sus splits posteriores, como los demás papeles (sección 5.1).
 - **Venta:** se vende la misma proporción de SPY equivalentes, al cierre de SPY de ese día, descontando el mismo % de comisión de la venta real.
 - **Dividendos de SPY** = SPY equivalentes en tenencia × dividendo por acción, en cada fecha ex-dividendo (la que informa Tiingo): lo cobra quien tenía SPY equivalentes al empezar ese día. En Cartera cuentan siempre; en Análisis, solo si la tilde está marcada.
 - **Resultado SPY:** misma fórmula que la cartera.

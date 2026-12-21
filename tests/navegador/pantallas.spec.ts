@@ -1,5 +1,6 @@
 // Pantallas con los datos inventados del prototipo y las fuentes simuladas.
 import { expect, test, type Page } from '@playwright/test'
+import { planillaDe, TITULOS_CAT, TITULOS_MOV } from '../generar'
 import { FUERA_DE_MOVIMIENTOS, P, PAISES_EN_INGLES, planillaPrototipo, simularFuentes, type OpcionesHistorial } from './simulacion'
 
 const CAPTURAS = process.env.CAPTURAS // carpeta para guardar capturas (opcional)
@@ -424,5 +425,56 @@ test('historial: papeles vacíos y con error se ven en la sección Historial', a
   // El error figura una sola vez.
   expect((await he.innerText()).split('falla de prueba').length).toBe(2)
   await captura(page, 'historial-diagnostico', false)
+  expect(errores).toEqual([])
+})
+
+test('cambios de ratio: split con acreditación demorada y cambio del CEDEAR sin split, sin saltos en la evolución', async ({ page }) => {
+  // SPLT, como BKNG: split 25:1 en EE.UU. el 6/4/2026 (cierre sin ajustar
+  // 5.000 → 200) y los CEDEARs acreditados el 17/4 (89 → 2.225); ratio 25:1.
+  // RATC: el CEDEAR pasa de 10:1 a 20:1 el 15/5/2026 (50 → 100), sin split; la acción sigue a 300.
+  // Valor real en todas las fechas: 89 ÷ 25 × 5.000 + 50 ÷ 10 × 300 = 17.800 + 1.500.
+  const { errores } = await preparar(page, [], {
+    precios: { SPLT: (d) => (d < '2026-04-06' ? 5000 : 200), RATC: () => 300 },
+    splits: { SPLT: [['2026-04-06', 25]] },
+  })
+  const mov = [
+    [...TITULOS_MOV],
+    ['01/08/2025', 1300, 'RATC', 300 * 1300 / 10, 50, 0, 'Compra', ''],
+    ['09/10/2025', 1450, 'SPLT', 5000 * 1450 / 25, 89, 0, 'Compra', ''],
+    ['17/04/2026', '', 'SPLT', 0, 2136, 0, 'Compra', ''],
+    ['15/05/2026', '', 'RATC', 0, 50, 0, 'Compra', ''],
+  ]
+  const cat = [[...TITULOS_CAT], ['SPLT', 'Papel con split', '25:1', 'Consumo', 'United States'], ['RATC', 'Papel con cambio de ratio', '20:1', 'Tecnología', 'United States']]
+  await page.goto('/')
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
+  await selector.setFiles({ name: 'cartera.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(planillaDe(mov, cat)) })
+  await expect(page.locator('#v-cartera')).toBeVisible()
+  // Primera descarga (53 pedidos): sigue una hora después.
+  await page.waitForTimeout(500)
+  await page.clock.setFixedTime(new Date(HOY.getTime() + 61 * 60_000))
+  await page.reload()
+  await page.click('#btn-archivo')
+  await expect(page.locator('#historial-estado')).not.toContainText('Pendientes')
+  await expect(page.locator('#historial-estado')).toContainText('3 de 3 papeles')
+  // La ventana del archivo lista los dos cambios de ratio.
+  const filas = page.locator('#tabla-ratios tr')
+  await expect(filas).toHaveCount(3)
+  await expect(filas.nth(1)).toHaveText(['RATC', '15/05/2026', '50 → 100', '10', '20', 'ninguno', 'Cambio de ratio del CEDEAR, sin split en EE.UU.'].join(''))
+  await expect(filas.nth(2)).toHaveText(['SPLT', '17/04/2026', '89 → 2.225', '25', '25', '06/04/2026 (25:1)', 'Split 25:1 en EE.UU.; acreditado 11 días después.'].join(''))
+  await expect(page.locator('#ratios-avisos')).toBeEmpty()
+  await page.locator('#ratios').scrollIntoViewIfNeeded()
+  await captura(page, '10-cambios-de-ratio', false)
+  await page.click('#sheet [data-cerrar]:visible')
+  // Resultado por período, por mes: el valor no salta en ningún mes.
+  await page.click('#pestanas [data-pestana="analisis"]')
+  await page.click('#cierre-seg [data-v="m"]')
+  const valores = await page.locator('#tabla-cierres tr td:nth-child(2)').allInnerTexts()
+  const meses = await page.locator('#tabla-cierres tr td:nth-child(1)').allInnerTexts()
+  expect(valores.length).toBeGreaterThan(14)
+  expect(valores.slice(-2)).toEqual(['u$s 1.500,00', 'u$s 1.500,00'])
+  // Desde octubre de 2025 (las dos compras hechas), siempre 19.300.
+  const desdeOctubre = valores.slice(0, meses.findIndex((m) => m === 'oct 2025') + 1)
+  expect(desdeOctubre.length).toBeGreaterThan(12)
+  for (const v of desdeOctubre) expect(v).toBe('u$s 19.300,00')
   expect(errores).toEqual([])
 })

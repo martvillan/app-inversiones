@@ -12,12 +12,14 @@ interface Env {
   TIINGO_KEY?: string
 }
 
-export type Historial = { cierres: [string, number][]; dividendos: [string, number][] }
+/** splits: [fecha, factor] donde Tiingo informa splitFactor ≠ 1 (por ejemplo, 25 en un split 25:1). */
+export type Historial = { cierres: [string, number][]; dividendos: [string, number][]; splits: [string, number][] }
 type Resultado = Historial | { error: string; limite?: boolean }
 
 const MAX_TICKERS = 10
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
-const cache = crearCache<Resultado>('tiingo', 12 * 60 * 60 * 1000)
+// «tiingo2»: desde que se devuelven los splits (no se reusan respuestas viejas sin splits).
+const cache = crearCache<Resultado>('tiingo2', 12 * 60 * 60 * 1000)
 const porHora = crearLimitador(45, 60 * 60 * 1000)
 
 /** BRK.B → BRK-B (formato de Tiingo para clases de acciones). */
@@ -52,13 +54,15 @@ async function consultar(ticker: string, desde: string, hasta: string, clave: st
   }
   const cierres: [string, number][] = []
   const dividendos: [string, number][] = []
-  for (const f of filas as { date?: unknown; close?: unknown; divCash?: unknown }[]) {
+  const splits: [string, number][] = []
+  for (const f of filas as { date?: unknown; close?: unknown; divCash?: unknown; splitFactor?: unknown }[]) {
     const fecha = typeof f.date === 'string' ? f.date.slice(0, 10) : ''
     if (!FECHA.test(fecha)) continue
     if (typeof f.close === 'number' && f.close > 0) cierres.push([fecha, f.close])
     if (typeof f.divCash === 'number' && f.divCash > 0) dividendos.push([fecha, f.divCash])
+    if (typeof f.splitFactor === 'number' && f.splitFactor > 0 && Math.abs(f.splitFactor - 1) > 1e-9) splits.push([fecha, f.splitFactor])
   }
-  return { dato: { cierres, dividendos }, guardar: true }
+  return { dato: { cierres, dividendos, splits }, guardar: true }
 }
 
 export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
