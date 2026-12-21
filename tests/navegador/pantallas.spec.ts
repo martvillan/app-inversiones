@@ -38,9 +38,9 @@ test('Cartera, detalle y ventas', async ({ page }) => {
   await expect(page.locator('#lista-papeles .card')).toHaveCount(abiertos)
   await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
   await expect(page.locator('#ccl-hoy')).toHaveText('$ 1.748')
-  // Los de relleno se piden pero no se muestran.
+  // Los de relleno se piden pero no se muestran en las pestañas (solo en la ventana del archivo).
   await expect.poll(() => contadores.precios.length).toBeGreaterThan(abiertos)
-  await expect(page.locator('body')).not.toContainText('PEP')
+  for (const v of ['#v-cartera', '#v-analisis', '#v-dividendos']) await expect(page.locator(v)).not.toContainText('PEP')
   await captura(page, '1-cartera')
 
   await page.click('#lista-papeles .card >> nth=0')
