@@ -1,9 +1,10 @@
 // Arma, a partir de lo guardado (planilla, precios, historial y CCL), todo
 // lo que muestran las pantallas. Se recalcula solo cuando cambian los datos.
 import { instantaneas } from './calculo/cierres'
+import { cambiosDeRatio } from './calculo/ratios'
 import { ordenar, recorrer, type Fuentes, type Mov, type Recorrido } from './calculo/historia'
 import { cclEnFecha, type SerieCCL } from './fuentes/cclHistorial'
-import { cierreEn, type HistorialTicker } from './fuentes/historial'
+import { cierreEn, conSplits, factorSplitsDesde, type HistorialTicker } from './fuentes/historial'
 import type { DatosPlanilla, FilaControl, ItemCatalogo } from './planilla'
 import { codigoPais } from './paises'
 import type { PreciosGuardados } from './precios'
@@ -29,6 +30,8 @@ export interface Modelo {
   /** CCL de una fecha (null = hoy). */
   ccl: (fecha: string | null) => number | null
   advertencias: string[]
+  /** Precios (pasados en acciones de hoy), dividendos de SPY y ratios usados en los cálculos. */
+  fuentes: Fuentes
 }
 
 export interface EntradaModelo {
@@ -113,9 +116,32 @@ export function armarModelo(e: EntradaModelo): Modelo {
   }
   const cclHoy = e.precios?.ccl?.valor ?? null
 
+  // Fechas de los cambios de ratio (compras a cero) de cada papel.
+  const cambios = new Map<string, string[]>()
+  for (const t of new Set(movs.map((m) => m.ticker))) {
+    const c = cambiosDeRatio(movs.filter((m) => m.ticker === t)).map((x) => x.fecha)
+    if (c.length) cambios.set(t, c)
+  }
+  /**
+   * Precio de una fecha pasada en acciones de hoy: el cierre de Tiingo (sin
+   * ajustar) ÷ los splits posteriores. Las cantidades ya están en CEDEARs de
+   * hoy (ratioEn), así que el valor no salta ni con el split ni con la
+   * acreditación. Si el historial no trae splits (versión anterior) y el
+   * papel tiene un cambio de ratio posterior, «Sin datos»: no se sabe si
+   * hubo split.
+   */
+  const precioPasado = (t: string, fecha: string): number | null => {
+    const h = e.historial.get(t)
+    const c = cierreEn(h, fecha)
+    if (c === null) return null
+    if (!conSplits(h)) return cambios.get(t)?.some((f) => f > fecha) ? null : c
+    return c / factorSplitsDesde(h, fecha)
+  }
+  const spy = e.historial.get('SPY')
   const fuentes: Fuentes = {
-    precio: (t, fecha) => (fecha >= e.hoy ? precioHoy(t) : cierreEn(e.historial.get(t), fecha)),
-    dividendosSPY: e.historial.get('SPY')?.dividendos ?? [],
+    precio: (t, fecha) => (fecha >= e.hoy ? precioHoy(t) : precioPasado(t, fecha)),
+    // Dividendo por acción de hoy (ajustado por splits posteriores, como el precio).
+    dividendosSPY: (spy?.dividendos ?? []).map(([f, d]): [string, number] => [f, d / factorSplitsDesde(spy, f)]),
     ratio: (t) => catalogo.get(t)?.ratio ?? 0,
   }
 
@@ -143,5 +169,6 @@ export function armarModelo(e: EntradaModelo): Modelo {
     cclHoy,
     ccl,
     advertencias: [...ahora.advertencias, ...paisesNoReconocidos(movs.map((m) => m.ticker), catalogo)],
+    fuentes,
   }
 }

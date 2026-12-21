@@ -95,6 +95,25 @@ describe('planificador de Tiingo', () => {
     expect(e.cola.find((p) => p.ticker === 'SPY')).toEqual({ ticker: 'SPY', desde: '2026-12-01', hasta: '2026-12-31' })
   })
 
+  it('compra a cero posterior a lo descargado: ese papel se pide hasta ayer, con relleno, una sola vez', () => {
+    const cob: Record<string, Cobertura[]> = Object.fromEntries(TICKERS.map((t) => [t, [{ desde: '2024-05-10', hasta: '2026-11-30' }]]))
+    const e: EstadoTiingo = { ...ESTADO_INICIAL, tanda: '2026-11-30' }
+    const t = TICKERS[0]
+    const entrada = { tickers: TICKERS, relleno: [...RELLENO], primeraFecha: '2024-05-10', fechasOperacion: ['2024-05-10'], hoy: '2026-12-21', cobertura: cob, cambiosRatio: { [t]: '2026-12-10' } }
+    const e2 = encolar(e, entrada)
+    expect(e2.cola.find((p) => p.ticker === t)).toEqual({ ticker: t, desde: '2026-12-01', hasta: '2026-12-20' })
+    const relleno = e2.cola.filter((p) => p.ticker !== t)
+    expect(relleno).toHaveLength(MIN_RELLENO)
+    for (const p of relleno) expect(p).toMatchObject({ desde: '2026-12-01', hasta: '2026-12-20' })
+    // Otra vuelta: no se repite nada.
+    expect(encolar(e2, entrada).cola).toEqual(e2.cola)
+    // Ya descargado hasta ayer: al día siguiente no se pide de nuevo.
+    const bajado = { ...cob, [t]: [{ desde: '2024-05-10', hasta: '2026-12-20' }] }
+    expect(encolar(e, { ...entrada, hoy: '2026-12-22', cobertura: bajado }).cola).toEqual([])
+    // Una compra a cero ya cubierta no pide nada.
+    expect(encolar(e, { ...entrada, cambiosRatio: { [t]: '2026-11-10' } }).cola).toEqual([])
+  })
+
   it('una cola armada este mes con otra lista se alinea con la actual', () => {
     // Como la dejó una versión anterior (catálogo entero) u otro archivo:
     // tickers que ya no van y otra primera fecha (más nueva).

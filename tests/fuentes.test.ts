@@ -68,15 +68,16 @@ describe('/api/historial', () => {
     expect(f).not.toHaveBeenCalled()
   })
 
-  it('devuelve cierres y dividendos, manda la clave solo en el encabezado, y corta en 429', async () => {
+  it('devuelve cierres, dividendos y splits, manda la clave solo en el encabezado, y corta en 429', async () => {
     const f = vi.fn(async (url: string, init: RequestInit) => {
       expect((init.headers as Record<string, string>).Authorization).toBe('Token prueba')
       expect(url).not.toContain('prueba')
       if (url.includes('/BAD/')) return new Response('{"detail":"limit"}', { status: 429 })
       return new Response(
         JSON.stringify([
-          { date: '2025-01-02T00:00:00+00:00', close: 100.5, divCash: 0 },
-          { date: '2025-01-03T00:00:00+00:00', close: 101, divCash: 1.2 },
+          { date: '2025-01-02T00:00:00+00:00', close: 100.5, divCash: 0, splitFactor: 1 },
+          { date: '2025-01-03T00:00:00+00:00', close: 101, divCash: 1.2, splitFactor: 1 },
+          { date: '2025-01-06T00:00:00+00:00', close: 4, divCash: 0, splitFactor: 25 },
         ]),
       )
     })
@@ -91,7 +92,7 @@ describe('/api/historial', () => {
       }),
     )
     const { resultados } = await r.json()
-    expect(resultados.SPY).toEqual({ cierres: [['2025-01-02', 100.5], ['2025-01-03', 101]], dividendos: [['2025-01-03', 1.2]] })
+    expect(resultados.SPY).toEqual({ cierres: [['2025-01-02', 100.5], ['2025-01-03', 101], ['2025-01-06', 4]], dividendos: [['2025-01-03', 1.2]], splits: [['2025-01-06', 25]] })
     expect(resultados.BAD.limite).toBe(true)
     expect(resultados.KO.limite).toBe(true) // después de un 429 no se sigue pidiendo
     expect(f).toHaveBeenCalledTimes(2)

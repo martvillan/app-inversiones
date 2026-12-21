@@ -50,7 +50,7 @@ const dias = (desde: string, hasta: string) => {
   }
   return r
 }
-const precioDe = (t: string, d: string) => (P.CAT[t] ? P.at(t, d) : 50 + (t.charCodeAt(0) % 20))
+const precioBase = (t: string, d: string) => (P.CAT[t] ? P.at(t, d) : 50 + (t.charCodeAt(0) % 20))
 
 export interface Contadores {
   historial: string[]
@@ -63,10 +63,15 @@ export interface OpcionesHistorial {
   vacios?: string[]
   /** Tickers con error, y su texto. */
   errores?: Record<string, string>
+  /** Cierres sin ajustar propios de algunos tickers (también el precio de hoy). */
+  precios?: Record<string, (fecha: string) => number>
+  /** Splits en EE.UU. por ticker: [fecha, factor]. */
+  splits?: Record<string, [string, number][]>
 }
 
 export async function simularFuentes(page: Page, sinPrecio: string[] = [], oh: OpcionesHistorial = {}): Promise<Contadores> {
   const c: Contadores = { historial: [], precios: [] }
+  const precioDe = (t: string, d: string) => oh.precios?.[t]?.(d) ?? precioBase(t, d)
   await page.route(/data912/, (r) => r.abort())
   await page.route(/dolarapi\.com/, (r) => r.fulfill({ json: { venta: P.at('CCL', P.HOY), fechaActualizacion: `${P.HOY}T15:00:00Z` } }))
   await page.route(/argentinadatos\.com/, (r) =>
@@ -91,6 +96,7 @@ export async function simularFuentes(page: Page, sinPrecio: string[] = [], oh: O
       resultados[p.ticker] = {
         cierres: oh.vacios?.includes(p.ticker) ? [] : dias(p.desde, p.hasta).map((d) => [d, precioDe(p.ticker, d)]),
         dividendos: p.ticker === 'SPY' ? P.SPYDIV.filter(([d]) => d >= p.desde && d <= p.hasta) : [],
+        splits: (oh.splits?.[p.ticker] ?? []).filter(([d]) => d >= p.desde && d <= p.hasta),
       }
     }
     r.fulfill({ json: { resultados } })
