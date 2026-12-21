@@ -228,6 +228,12 @@ test('solo se piden papeles de Movimientos, SPY y relleno; A-Z por ticker; contr
   await expect(page.locator('#tabla-control tr.ignorada')).toHaveCount(1)
   await expect(page.locator('#tabla-control tr.ignorada')).toContainText('sin Ticker ni Cantidad')
   await expect(page.locator('#relleno-info')).toHaveText(/^Papeles de relleno usados: \d+ \(lista fija; la planilla no tiene hoja «Relleno»\)\.$/)
+  // Lista de los papeles de relleno usados, A-Z, sin papeles propios.
+  const lista = (await page.locator('#relleno-lista').innerText()).split(', ')
+  expect(lista.length).toBeGreaterThan(10)
+  expect(lista).toEqual([...lista].sort())
+  expect(lista).toContain('PEP')
+  for (const t of P.MOV.map((m) => m.t)) expect(lista).not.toContain(t)
   await captura(page, 'control', false)
   expect(errores).toEqual([])
 })

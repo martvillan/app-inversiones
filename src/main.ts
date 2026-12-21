@@ -160,6 +160,7 @@ function pintarHojaArchivo() {
   $('relleno-info').textContent = lectura
     ? `Papeles de relleno usados: ${r.tickers.length} (${r.origen === 'hoja' ? 'de la hoja «Relleno»' : 'lista fija; la planilla no tiene hoja «Relleno»'}).`
     : ''
+  $('relleno-lista').textContent = lectura && r.tickers.length ? [...r.tickers].sort().join(', ') : ''
 
   const adv = modelo?.advertencias ?? []
   $('advertencias').hidden = !adv.length

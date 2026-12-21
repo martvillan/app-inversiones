@@ -113,10 +113,10 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
   - **Ticker nuevo en Movimientos (o en el relleno):** su historial completo se pide en la próxima tanda mensual, junto con todos los demás (nunca suelto, para no delatarlo). Hasta entonces, sus cierres pasados quedan «Sin datos».
   - Los tickers se piden en orden aleatorio, mezclados con los de relleno.
 - **Qué tickers se piden:** los papeles que aparecen en Movimientos (incluidos los ya vendidos y los que solo tienen dividendos), SPY y el relleno. El resto del Catálogo (por ejemplo, bonos o acciones argentinas que nunca se operaron) no se consulta.
-- **Relleno**, para que las fuentes no puedan deducir la cartera; nunca se muestra:
+- **Relleno**, para que las fuentes no puedan deducir la cartera; no se muestra en Cartera, Análisis ni Dividendos:
   - sale de la hoja «Relleno» de la planilla (sección 3.3) o, si no existe o está vacía, de una lista fija de 50 acciones y ETF populares de EE.UU.;
   - los tickers de relleno que coinciden con papeles de Movimientos (y SPY) no cuentan como relleno;
-  - la ventana del archivo muestra cuántos se usaron y de dónde salieron.
+  - la ventana del archivo muestra cuántos se usaron, de dónde salieron (hoja «Relleno» o lista fija) y la lista de esos tickers, de la A a la Z.
   - Con menos papeles en el Catálogo consultado, la cobertura depende del relleno: conviene que tenga bastantes tickers.
 - **Límite de Finnhub (60 consultas por minuto):** los precios se piden de a 40. Los tickers que Finnhub no responde por el límite usan data912 mientras tanto y se vuelven a pedir una vez, un minuto después, también en orden aleatorio.
 - **CCL de fechas pasadas (ArgentinaDatos):** se pide como máximo una vez por día, cuando faltan fechas. Solo se piden fechas: nada de la cartera.
