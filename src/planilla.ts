@@ -43,10 +43,28 @@ export interface ItemCatalogo {
   conError: boolean
 }
 
+/**
+ * Control de una fila (o de un rango de filas vacías) de movimientos, sin
+ * montos: qué se leyó y si se usa o se descarta, con el motivo.
+ */
+export interface FilaControl {
+  /** Fila real; `hasta` > `fila` en un rango de filas ignoradas. */
+  fila: number
+  hasta: number
+  ticker: string
+  cantidad: number | null
+  estado: 'usada' | 'descartada' | 'ignorada'
+  motivo: string
+}
+
 export interface DatosPlanilla {
   movimientos: Movimiento[]
   catalogo: ItemCatalogo[]
   errores: ErrorPlanilla[]
+  /** Una entrada por fila de movimientos (las vacías, agrupadas por rango). */
+  control: FilaControl[]
+  /** Tickers de la hoja «Relleno»; null si no hay hoja con ese título. */
+  relleno: string[] | null
 }
 
 /** Sin tildes, minúsculas, espacios simples. */
@@ -197,6 +215,8 @@ interface HojaReconocida {
   /** Título tal como está en la planilla. */
   textos: Map<string, string>
   faltan: string[]
+  /** Títulos esperados que aparecen más de una vez, con sus columnas. */
+  repetidos: Map<string, number[]>
 }
 
 /**
@@ -215,11 +235,18 @@ function reconocer(nombre: string, datos: Hoja, esperados: readonly string[]): H
 
 function reconocerFila(nombre: string, datos: Hoja, filaTitulos: number, esperados: readonly string[]): HojaReconocida {
   const presentes = new Map<string, [number, string]>()
+  const todas = new Map<string, number[]>()
   ;(datos[filaTitulos] ?? []).forEach((c, i) => {
     if (vacia(c)) return
     const k = normalizar(String(c))
     if (!presentes.has(k)) presentes.set(k, [i, String(c).trim()])
+    todas.set(k, [...(todas.get(k) ?? []), i])
   })
+  const repetidos = new Map<string, number[]>()
+  for (const t of esperados) {
+    const cs = todas.get(normalizar(t))
+    if (cs && cs.length > 1) repetidos.set(t, cs)
+  }
   const cols = new Map<string, number>()
   const textos = new Map<string, string>()
   const faltan: string[] = []
@@ -230,7 +257,7 @@ function reconocerFila(nombre: string, datos: Hoja, filaTitulos: number, esperad
       textos.set(t, p[1])
     } else faltan.push(t)
   }
-  return { nombre, datos, filaTitulos, cols, textos, faltan }
+  return { nombre, datos, filaTitulos, cols, textos, faltan, repetidos }
 }
 
 /** La hoja con más títulos de los esperados (al menos MIN_TITULOS). */
@@ -242,6 +269,35 @@ function elegirHoja(hojas: Map<string, Hoja>, esperados: readonly string[], excl
     if (r.cols.size >= MIN_TITULOS && (!mejor || r.cols.size > mejor.cols.size)) mejor = r
   }
   return mejor
+}
+
+// ---------- Relleno ----------
+
+const PARECE_TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/
+
+/**
+ * Hoja opcional con el título «Relleno» en una columna (en sus primeras
+ * MAX_FILA_TITULOS filas): un ticker de EE.UU. por fila, desde la siguiente.
+ * null si no hay hoja con ese título.
+ */
+function leerRelleno(hojas: Map<string, Hoja>, excluir: (string | undefined)[], errores: ErrorPlanilla[]): string[] | null {
+  for (const [nombre, datos] of hojas) {
+    if (excluir.includes(nombre)) continue
+    for (let f = 0; f < Math.min(MAX_FILA_TITULOS, datos.length); f++) {
+      const c = (datos[f] ?? []).findIndex((x) => !vacia(x) && normalizar(String(x)) === 'relleno')
+      if (c < 0) continue
+      const tickers: string[] = []
+      datos.slice(f + 1).forEach((fila, i) => {
+        if (vacia(fila[c])) return
+        const t = celdaATexto(fila[c]).trim().toUpperCase()
+        if (!PARECE_TICKER.test(t)) {
+          errores.push({ hoja: nombre, fila: f + 2 + i, columna: `${letraColumna(c)} (${String(datos[f][c]).trim()})`, mensaje: `"${t}" no parece un ticker de EE.UU.; se ignora.` })
+        } else if (!tickers.includes(t)) tickers.push(t)
+      })
+      return tickers
+    }
+  }
+  return null
 }
 
 // ---------- Validación principal ----------
@@ -259,6 +315,11 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
   const completa = (h: HojaReconocida | null, tipo: string, titulos: readonly string[], nombre: string): boolean => {
     if (!h) {
       errores.push({ hoja: nombre, fila: 0, columna: '', mensaje: `No se encontró la hoja de ${tipo}: ninguna hoja tiene, en sus primeras ${MAX_FILA_TITULOS} filas, los títulos ${lista(titulos)}.` })
+      return false
+    }
+    if (h.repetidos.size) {
+      const cuales = [...h.repetidos].map(([t, cs]) => `${t} (${cs.map(letraColumna).join(' y ')})`).join('; ')
+      errores.push({ hoja: h.nombre, fila: h.filaTitulos + 1, columna: '', mensaje: `Columnas repetidas: ${cuales}. Dejá una sola de cada una; la hoja no se lee.` })
       return false
     }
     if (h.faltan.length) {
@@ -313,6 +374,7 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
 
   // --- Movimientos ---
   const movimientos: Movimiento[] = []
+  const control: FilaControl[] = []
   if (completa(hMov, 'movimientos', TITULOS_MOV, hojaMov)) {
     const h = hMov!
     type C = (typeof TITULOS_MOV)[number]
@@ -324,9 +386,20 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
       const texto = (n: C) => celdaATexto(v(n))
       const opTexto = normalizar(texto('Operación'))
       const operacion = ops[opTexto] ?? null
+      const tickerLeido = texto('Ticker').trim().toUpperCase()
+      const cantLeida = vacia(v('Cantidad')) ? null : parsearNumero(v('Cantidad'))
+      const controlar = (estado: FilaControl['estado'], motivo: string) => {
+        const ult = control.at(-1)
+        // Filas vacías seguidas (arrastradas): un solo rango.
+        if (estado === 'ignorada' && ult?.estado === 'ignorada' && ult.hasta === nFila - 1) ult.hasta = nFila
+        else control.push({ fila: nFila, hasta: nFila, ticker: tickerLeido, cantidad: operacion === 'Dividendo' ? null : cantLeida, estado, motivo })
+      }
       // Filas arrastradas ("Compra" y fórmulas hasta abajo): se ignoran.
-      if (vacia(v('Ticker'))) return
-      if (operacion === 'Dividendo' ? vacia(v('Dividendo USD')) : vacia(v('Cantidad'))) return
+      if (vacia(v('Ticker')) && vacia(v('Cantidad'))) return controlar('ignorada', 'sin Ticker ni Cantidad')
+      if (vacia(v('Ticker'))) return controlar('descartada', 'sin Ticker')
+      if (operacion === 'Dividendo' && vacia(v('Dividendo USD'))) return controlar('descartada', 'Dividendo sin Dividendo USD')
+      if (operacion !== 'Dividendo' && vacia(v('Cantidad'))) return controlar('descartada', 'sin Cantidad')
+      const columnasConError: string[] = []
 
       const m: Movimiento = {
         fila: nFila, fecha: null, operacion, ticker: null, cantidad: null, precio: null,
@@ -335,6 +408,7 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
       const err = (n: C, mensaje: string) => {
         errores.push({ hoja: h.nombre, fila: nFila, columna: col(n), mensaje })
         m.conError = true
+        if (!columnasConError.includes(h.textos.get(n)!)) columnasConError.push(h.textos.get(n)!)
       }
       const num = (n: C, minimo: 'mayor' | 'cero', obligatorio = true): number | null => {
         if (vacia(v(n))) {
@@ -376,9 +450,13 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
         if (m.precio !== null && m.cantidad !== null) m.montoARS = m.precio * m.cantidad
       }
       movimientos.push(m)
+      controlar(m.conError ? 'descartada' : 'usada', m.conError ? `error en ${columnasConError.join(', ')}` : '')
     })
   }
 
   errores.sort((a, b) => (a.hoja === b.hoja ? a.fila - b.fila : a.hoja === hojaMov ? -1 : 1))
-  return { movimientos, catalogo, errores }
+  // --- Relleno (hoja opcional) ---
+  const relleno = leerRelleno(hojas, [hMov?.nombre, hCat?.nombre], errores)
+
+  return { movimientos, catalogo, errores, control, relleno }
 }

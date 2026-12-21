@@ -5,17 +5,17 @@ import { registrarServiceWorker, versionServiceWorker } from './actualizacion'
 import { actualizarCCLHistorial, cclHistorialGuardado, type CCLHistorialGuardado } from './fuentes/cclHistorial'
 import { avanzarHistorial, estadoTiingo, historiales, type HistorialTicker } from './fuentes/historial'
 import { finMesAnterior, proximoLugar, sumarDias, type EstadoTiingo } from './fuentes/planificador'
-import { armarModelo, movimientosValidos, type Modelo } from './modelo'
+import { armarModelo, controlMovimientos, movimientosValidos, type Modelo } from './modelo'
 import * as precios from './precios'
 import type { PreciosGuardados, ResultadoActualizacion } from './precios'
-import { mezclar, SPY, tickersAPedir } from './relleno'
+import { mezclar, rellenoEfectivo, SPY, tickersAPedir } from './relleno'
 import { iniciarAnalisis, pintarAnalisis } from './ui/analisis'
 import { detalle, listaVentas, pintarCartera } from './ui/cartera'
 import { iniciarDividendos, pintarDividendos } from './ui/dividendos'
 import { $, h, textoError, vaciar } from './ui/dom'
 import { cargarPrefs, guardarPrefs, prefs, type Pestana } from './ui/estado'
 import { aplicarTema } from './ui/tema'
-import { fecha as fechaAR, fechaHora, hora, hoyISO, pesos, usarCCL } from './ui/formato'
+import { fecha as fechaAR, fechaHora, hora, hoyISO, numero, pesos, usarCCL } from './ui/formato'
 import { cantidad } from './formato'
 import { redibujar } from './ui/graficos'
 import { abrir, hojaAbierta, iniciarHoja } from './ui/hoja'
@@ -98,8 +98,20 @@ function mensajeArchivo(texto: string, clase = '') {
   p.className = `mensaje ${clase}`.trim()
 }
 
-function tickersCatalogo(): string[] {
-  return [...new Set((lectura?.datos.catalogo ?? []).map((c) => c.ticker).filter((t): t is string => !!t))]
+/**
+ * Papeles propios: los que aparecen en movimientos válidos y están en el
+ * Catálogo sin error. Solo de estos (más SPY y el relleno) se piden precios
+ * e historial: el resto del Catálogo no se consulta.
+ */
+function tickersPropios(): string[] {
+  if (!lectura) return []
+  const okCat = new Set(lectura.datos.catalogo.filter((c) => !c.conError && c.ticker).map((c) => c.ticker!))
+  return [...new Set(movimientosValidos(lectura.datos).map((m) => m.ticker))].filter((t) => okCat.has(t)).sort()
+}
+
+/** Relleno efectivo (hoja «Relleno» o lista fija, sin los papeles propios). */
+function relleno() {
+  return rellenoEfectivo(tickersPropios(), lectura?.datos.relleno)
 }
 
 function pintarHojaArchivo() {
@@ -124,6 +136,31 @@ function pintarHojaArchivo() {
     h('tr', undefined, h('th', undefined, 'Hoja'), h('th', undefined, 'Fila'), h('th', undefined, 'Columna'), h('th', undefined, 'Error')),
     ...errores.map((e) => h('tr', undefined, h('td', undefined, e.hoja), h('td', undefined, e.fila ? String(e.fila) : '—'), h('td', undefined, e.columna || '—'), h('td', undefined, e.mensaje))),
   )
+  // Control de movimientos y relleno usado.
+  const control = lectura ? controlMovimientos(lectura.datos) : []
+  $('control').hidden = !control.length
+  const cuenta = (e: string) => control.filter((c) => c.estado === e).length
+  $('control-resumen').textContent = `(${cuenta('usada')} usadas, ${cuenta('descartada')} descartadas)`
+  vaciar(
+    $('tabla-control'),
+    h('tr', undefined, h('th', undefined, 'Fila'), h('th', undefined, 'Ticker'), h('th', undefined, 'Cantidad'), h('th', undefined, 'Estado'), h('th', undefined, 'Motivo')),
+    ...control.map((c) =>
+      h(
+        'tr',
+        c.estado === 'usada' ? undefined : c.estado,
+        h('td', undefined, c.hasta > c.fila ? `${c.fila}–${c.hasta}` : String(c.fila)),
+        h('td', undefined, c.ticker || '—'),
+        h('td', undefined, c.cantidad === null ? '—' : numero(c.cantidad, 6)),
+        h('td', undefined, c.estado === 'usada' ? 'Usada' : c.estado === 'descartada' ? 'Descartada' : 'Ignorada'),
+        h('td', undefined, c.motivo || '—'),
+      ),
+    ),
+  )
+  const r = relleno()
+  $('relleno-info').textContent = lectura
+    ? `Papeles de relleno usados: ${r.tickers.length} (${r.origen === 'hoja' ? 'de la hoja «Relleno»' : 'lista fija; la planilla no tiene hoja «Relleno»'}).`
+    : ''
+
   const adv = modelo?.advertencias ?? []
   $('advertencias').hidden = !adv.length
   vaciar($('lista-advertencias'), ...adv.map((a) => h('p', undefined, a)))
@@ -144,7 +181,7 @@ function pintarHojaArchivo() {
     pi.append(h('div', undefined, `Última actualización: ${fechaHora(datosPrecios.actualizadoEn)}`))
     if (!resultadoPrecios) pi.append(h('div', 'aviso', 'Datos guardados de una sesión anterior.'))
     if (!navigator.onLine) pi.append(h('div', 'aviso', 'Sin conexión.'))
-    const cat = tickersCatalogo()
+    const cat = tickersPropios()
     const respaldo = cat.filter((t) => datosPrecios!.porTicker[t]?.fuente === 'data912')
     if (respaldo.length) pi.append(h('div', 'cap', `Desde data912 (respaldo): ${respaldo.join(', ')}`))
     const sin = cat.filter((t) => !datosPrecios!.porTicker[t])
@@ -162,7 +199,7 @@ function pintarHojaArchivo() {
   else {
     const primera = movs[0].fecha
     const hasta = tiingo.tanda || finMesAnterior(hoyISO())
-    const propios = [...tickersCatalogo(), SPY]
+    const propios = [...tickersPropios(), SPY]
     const completos = propios.filter((t) => historial.get(t)?.rangos.some((r) => r.desde <= primera && r.hasta >= hasta)).length
     he.append(h('div', undefined, `Cierres hasta ${fechaAR(hasta)}: ${completos} de ${propios.length} papeles.`))
     if (tiingo.cola.length) {
@@ -307,22 +344,34 @@ function actualizarTodo() {
 
 function actualizarPreciosSiHaceFalta() {
   if (!lectura) return
-  const clave = tickersCatalogo().sort().join(',')
+  const clave = [...tickersAPedir(tickersPropios(), relleno().tickers)].sort().join(',')
   const viejo = !resultadoPrecios || Date.now() - resultadoPrecios.guardado.actualizadoEn > MIN_ENTRE_PRECIOS_MS
   if (clave !== tickersConsultados || viejo) actualizarPrecios()
 }
 
-async function actualizarPrecios() {
+let reintentoPrecios: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Pide precios de Movimientos, SPY y relleno, en orden aleatorio. Los que
+ * Finnhub no respondió por su límite de 60 por minuto se vuelven a pedir una
+ * vez, un minuto después (mientras tanto, se muestra lo que ya llegó).
+ */
+async function actualizarPrecios(solo?: string[]) {
   if (actualizandoPrecios || !lectura) return
   actualizandoPrecios = true
   ;($('btn-precios') as HTMLButtonElement).disabled = true
   pintarHojaArchivo()
-  const cat = tickersCatalogo()
+  clearTimeout(reintentoPrecios)
+  const pedir = solo ?? tickersAPedir(tickersPropios(), relleno().tickers)
   try {
-    // Catálogo, SPY y relleno, en orden aleatorio.
-    resultadoPrecios = await precios.actualizarPrecios(mezclar(tickersAPedir(cat)))
-    datosPrecios = resultadoPrecios.guardado
-    tickersConsultados = cat.sort().join(',')
+    const r = await precios.actualizarPrecios(mezclar(pedir))
+    // En el reintento se conservan los errores de la primera vuelta que siguen valiendo.
+    resultadoPrecios = solo && resultadoPrecios ? { ...r, errores: [...resultadoPrecios.errores, ...r.errores] } : r
+    datosPrecios = r.guardado
+    if (!solo) {
+      tickersConsultados = [...pedir].sort().join(',')
+      if (r.porLimite.length) reintentoPrecios = setTimeout(() => actualizarPrecios(r.porLimite), precios.ESPERA_REINTENTO_MS)
+    }
   } catch (e) {
     resultadoPrecios = undefined
     vaciar($('precios-errores'), h('ul', 'errores', h('li', undefined, `Error inesperado: ${textoError(e)}`)))
@@ -343,7 +392,7 @@ async function avanzar() {
   try {
     const [r] = await Promise.all([
       avanzarHistorial({
-        tickers: tickersAPedir(tickersCatalogo()),
+        tickers: tickersAPedir(tickersPropios(), relleno().tickers),
         primeraFecha: movs[0].fecha,
         fechasOperacion: movs.filter((m) => m.operacion !== 'Dividendo').map((m) => m.fecha),
         hoy,

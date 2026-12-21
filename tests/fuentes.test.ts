@@ -4,7 +4,7 @@ import { mezclar, RELLENO, tickersAPedir } from '../src/relleno'
 import { onRequest, tickerTiingo } from '../functions/api/historial'
 
 describe('relleno', () => {
-  it('son 50 fijos, sin repetidos, y se suman al catálogo y SPY', () => {
+  it('son 50 fijos, sin repetidos, y se suman a los papeles de Movimientos y SPY', () => {
     expect(RELLENO.length).toBe(50)
     expect(new Set(RELLENO).size).toBe(50)
     const t = tickersAPedir(['xyz', 'AAPL'])

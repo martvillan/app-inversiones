@@ -1,6 +1,6 @@
-// Tickers de relleno: se piden junto con los del Catálogo para que las
-// fuentes externas no puedan deducir la cartera. Son siempre los mismos y
-// nunca se muestran en la app.
+// Tickers de relleno: se piden junto con los de Movimientos para que las
+// fuentes externas no puedan deducir la cartera. Salen de la hoja «Relleno»
+// de la planilla o, si no la hay, de esta lista fija. Nunca se muestran.
 export const RELLENO: readonly string[] = [
   'AAPL', 'ABBV', 'ABNB', 'ADBE', 'AMD', 'AMZN', 'AVGO', 'BA', 'BABA', 'BAC',
   'BIDU', 'BRK.B', 'C', 'CAT', 'COST', 'CRM', 'CSCO', 'CVX', 'DIS', 'GE',
@@ -11,9 +11,20 @@ export const RELLENO: readonly string[] = [
 
 export const SPY = 'SPY'
 
-/** Catálogo ∪ SPY ∪ relleno, sin repetidos. */
-export function tickersAPedir(catalogo: readonly string[]): string[] {
-  return [...new Set([...catalogo.map((t) => t.toUpperCase()), SPY, ...RELLENO])]
+/**
+ * Relleno efectivo: el de la hoja «Relleno» (si tiene tickers) o la lista
+ * fija, sin los papeles propios ni SPY (esos no cuentan como relleno).
+ */
+export function rellenoEfectivo(propios: readonly string[], hoja: readonly string[] | null | undefined): { tickers: string[]; origen: 'hoja' | 'fija' } {
+  const origen = hoja?.length ? 'hoja' : 'fija'
+  const fuera = new Set([...propios.map((t) => t.toUpperCase()), SPY])
+  const base = origen === 'hoja' ? hoja! : RELLENO
+  return { tickers: [...new Set(base.map((t) => t.toUpperCase()))].filter((t) => !fuera.has(t)), origen }
+}
+
+/** Propios (Movimientos) ∪ SPY ∪ relleno, sin repetidos. */
+export function tickersAPedir(propios: readonly string[], relleno: readonly string[] = RELLENO): string[] {
+  return [...new Set([...propios.map((t) => t.toUpperCase()), SPY, ...relleno.map((t) => t.toUpperCase())])]
 }
 
 /** Mezcla al azar (Fisher-Yates) para que el orden no delate nada. */
