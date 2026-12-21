@@ -86,7 +86,7 @@ function pintarFranjas() {
   $('franja-errores').hidden = !texto
   $('franja-errores-texto').textContent = texto
   const punto = $('punto-archivo')
-  punto.hidden = !texto && !pidePermiso && !resultadoPrecios?.errores.length && !erroresHistorial.length
+  punto.hidden = !texto && !pidePermiso && !resultadoPrecios?.errores.length && !erroresHistorial.length && !modelo?.advertencias.length
   punto.classList.toggle('alerta', !!texto)
 }
 

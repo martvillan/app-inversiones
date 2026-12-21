@@ -52,11 +52,12 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
 | Ticker | El de EE.UU. Une las dos hojas. Obligatorio y sin repetir. |
 | Name | Empresa. |
 | Industry | Sector. Texto libre. |
-| Location | País. Texto libre. Los ETF llevan su propio país (por ejemplo, Brasil para un ETF de Brasil). |
+| Location | País, en inglés o en español (por ejemplo, United States o Estados Unidos), sin distinguir mayúsculas ni tildes. Los ETF llevan su propio país (por ejemplo, Brasil para un ETF de Brasil). |
 | Ratio | CEDEARs por acción, siempre el vigente, mayor que 0. Formato "700:1": se toma el número antes de ":". |
 
 - **Ratio:** también se acepta un número solo.
 - Si Google Sheets guardó "700:1" como hora o duración (700:01:00), se recupera el 700 a partir de las horas, sin los minutos.
+- **País no reconocido:** si el país de un papel de Movimientos no está en la tabla de países (`src/paises.ts`: los del mapa mundial más lugares frecuentes sin dibujo, como Hong Kong, Singapore, Bermuda o Cayman Islands), la ventana del archivo avisa «País no reconocido: X (papeles: …)» y el ícono del archivo muestra el punto. No impide nada: el papel se cuenta igual y en la lista del mapa aparece con punto gris.
 
 ### 3.2 Movimientos
 
@@ -196,7 +197,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - **Evolución:** líneas mensuales de tu cartera, SPY e invertido. Tocando el gráfico se ven los valores de cada fecha.
 - **Resultado por período:** tabla mensual o anual con valor al cierre, resultado, % y % de SPY.
 - **Tortas** por sector y por papel (por papel: los 9 más grandes y «Otros»).
-- **Mapa** por país con color según el peso, y lista con los %.
+- **Mapa** por país en un solo violeta (el acento), más intenso cuanto mayor el %: el país más pesado va pleno y ninguno con papeles baja del 25 % de intensidad. Los países sin papeles quedan en gris oscuro. Lista con los %; cada punto tiene el mismo color que su país en el mapa (gris si el país no se reconoce). Los lugares reconocidos sin dibujo en el mapa (por ejemplo, Hong Kong) solo aparecen en la lista.
 
 ### 6.3 Dividendos
 

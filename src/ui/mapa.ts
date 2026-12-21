@@ -1,9 +1,10 @@
 // Mapa por país: trazados del mapa mundial de jsvectormap (MIT, instalado con
 // npm). Solo se usan sus datos; el SVG lo dibuja la app. Se carga aparte, la
 // primera vez que se abre Análisis.
-import { h, normalizarTexto, s, vaciar } from './dom'
+import { h, s, vaciar } from './dom'
 import { pct, SIN_DATOS } from './formato'
 import type { Porcion } from './graficos'
+import { codigoPais } from '../paises'
 
 interface DatosMapa {
   width: number
@@ -31,23 +32,16 @@ function cargar(): Promise<DatosMapa | null> {
   return cargando
 }
 
-// País (texto libre del Catálogo) → código ISO del mapa.
-const ISO: Record<string, string> = {
-  'estados unidos': 'US', eeuu: 'US', 'ee.uu.': 'US', usa: 'US', argentina: 'AR', china: 'CN', brasil: 'BR', taiwan: 'TW',
-  'paises bajos': 'NL', holanda: 'NL', japon: 'JP', canada: 'CA', 'reino unido': 'GB', alemania: 'DE', francia: 'FR',
-  suiza: 'CH', irlanda: 'IE', india: 'IN', 'corea del sur': 'KR', corea: 'KR', mexico: 'MX', chile: 'CL', uruguay: 'UY',
-  israel: 'IL', dinamarca: 'DK', suecia: 'SE', noruega: 'NO', espana: 'ES', italia: 'IT', australia: 'AU',
-  sudafrica: 'ZA', belgica: 'BE', finlandia: 'FI', colombia: 'CO', peru: 'PE', luxemburgo: 'LU', kazajistan: 'KZ',
-  rusia: 'RU', indonesia: 'ID', turquia: 'TR', 'nueva zelanda': 'NZ', austria: 'AT', portugal: 'PT', grecia: 'GR',
-  polonia: 'PL', vietnam: 'VN', tailandia: 'TH', filipinas: 'PH', malasia: 'MY', 'arabia saudita': 'SA', egipto: 'EG',
-}
-export const codigoPais = (pais: string) => ISO[normalizarTexto(pais)] ?? null
-
 const ACENTO = [0x7f, 0x5a, 0xf0]
 const VACIO = [0x2a, 0x2a, 0x31]
-function mezcla(t: number): string {
+/** Gris para un país que no se reconoce (no se puede ubicar en el mapa). */
+export const GRIS_SIN_PAIS = '#9c9ca8'
+/** Un solo violeta (el acento), de VACIO (t = 0) a ACENTO pleno (t = 1). */
+export function violeta(t: number): string {
   return '#' + ACENTO.map((a, i) => Math.round(VACIO[i] + (a - VACIO[i]) * t).toString(16).padStart(2, '0')).join('')
 }
+/** Intensidad según el peso: el mayor, pleno; ninguno con peso por debajo del 25 %. */
+export const intensidad = (peso: number, max: number) => (peso > 0 ? 0.25 + (0.75 * peso) / (max || 1) : 0)
 
 export function pintarMapa(svg: SVGSVGElement, lista: HTMLElement, porPais: Porcion[], total: number) {
   const peso = new Map<string, number>()
@@ -55,16 +49,17 @@ export function pintarMapa(svg: SVGSVGElement, lista: HTMLElement, porPais: Porc
     const c = codigoPais(p.nombre)
     if (c) peso.set(c, (peso.get(c) ?? 0) + p.valor / (total || 1))
   }
-  const max = Math.max(0.0001, ...peso.values())
-  const color = (k: string | null) => (k && peso.get(k) ? mezcla(0.3 + (0.7 * peso.get(k)!) / max) : mezcla(0))
+  const max = Math.max(0, ...porPais.map((p) => p.valor / (total || 1)), ...peso.values())
+  const color = (k: string | null) => violeta(k ? intensidad(peso.get(k) ?? 0, max) : 0)
 
   vaciar(lista)
   if (!total) lista.append(h('p', 'cap', SIN_DATOS))
   else
     for (const p of porPais) {
+      const c = codigoPais(p.nombre)
       const i = h('i')
-      i.style.background = color(codigoPais(p.nombre))
-      lista.append(h('div', undefined, i, h('span', undefined, p.nombre), h('b', undefined, pct(p.valor / total, false))))
+      i.style.background = c ? color(c) : GRIS_SIN_PAIS
+      lista.append(h('div', c ? undefined : 'sin-pais', i, h('span', undefined, p.nombre), h('b', undefined, pct(p.valor / total, false))))
     }
 
   const dibujar = (m: DatosMapa | null) => {
@@ -78,7 +73,7 @@ export function pintarMapa(svg: SVGSVGElement, lista: HTMLElement, porPais: Porc
     vaciar(
       svg,
       ...Object.entries(m.paths).map(([k, p]) =>
-        s('path', { d: p.path, fill: color(k) }, s('title', undefined, p.name + (peso.get(k) ? ` · ${pct(peso.get(k)!, false)}` : ''))),
+        s('path', { d: p.path, fill: color(k), 'data-pais': k }, s('title', undefined, p.name + (peso.get(k) ? ` · ${pct(peso.get(k)!, false)}` : ''))),
       ),
     )
   }

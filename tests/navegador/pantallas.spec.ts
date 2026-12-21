@@ -1,6 +1,6 @@
 // Pantallas con los datos inventados del prototipo y las fuentes simuladas.
 import { expect, test, type Page } from '@playwright/test'
-import { FUERA_DE_MOVIMIENTOS, P, planillaPrototipo, simularFuentes } from './simulacion'
+import { FUERA_DE_MOVIMIENTOS, P, PAISES_EN_INGLES, planillaPrototipo, simularFuentes } from './simulacion'
 
 const CAPTURAS = process.env.CAPTURAS // carpeta para guardar capturas (opcional)
 const HOY = new Date(`${P.HOY}T12:00:00-03:00`)
@@ -20,10 +20,10 @@ async function preparar(page: Page, sinPrecio: string[] = []) {
   return { errores, contadores }
 }
 
-async function cargarPlanilla(page: Page) {
+async function cargarPlanilla(page: Page, paises?: Record<string, string>) {
   await page.goto('/')
   const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
-  await selector.setFiles({ name: 'cartera.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(planillaPrototipo()) })
+  await selector.setFiles({ name: 'cartera.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(planillaPrototipo(paises)) })
   await expect(page.locator('#v-cartera')).toBeVisible()
 }
 
@@ -86,6 +86,17 @@ test('Análisis: filtros, Contra SPY, tabla, tortas y mapa', async ({ page }) =>
   await expect(page.locator('#tabla-cierres tr')).not.toHaveCount(0)
   await expect(page.locator('#mapa path').first()).toBeAttached({ timeout: 10_000 })
   await expect(page.locator('#torta-sector svg')).toBeVisible()
+  // Mapa: Estados Unidos y Reino Unido (en inglés en el Catálogo) se pintan
+  // de violeta; los países sin papeles quedan en gris oscuro.
+  const fondo = 'rgb(42, 42, 49)'
+  for (const k of ['US', 'GB', 'AR', 'BR']) await expect(page.locator(`#mapa path[data-pais="${k}"]`)).not.toHaveAttribute('fill', '#2a2a31')
+  await expect(page.locator('#mapa path[data-pais="FR"]')).toHaveAttribute('fill', '#2a2a31')
+  await expect(page.locator('#mapa path[data-pais="US"]')).toHaveAttribute('fill', '#7f5af0') // el mayor, pleno
+  await expect(page.locator('#mapa-lista .sin-pais')).toHaveCount(0)
+  // Los puntos de la lista usan el mismo violeta que el mapa.
+  const puntoUS = page.locator('#mapa-lista div', { hasText: 'United States' }).locator('i')
+  await expect(puntoUS).toHaveCSS('background-color', 'rgb(127, 90, 240)')
+  expect(await page.locator('#mapa-lista i').evaluateAll((l) => l.map((i) => getComputedStyle(i).backgroundColor))).not.toContain(fondo)
   await captura(page, '4-analisis')
   // La tilde «Con dividendos» está solo en Análisis y cambia sus resultados.
   await page.click('#filtros summary')
@@ -266,5 +277,18 @@ test('encabezado: ícono en el teléfono, ícono e «Inversiones» en pantallas 
   const der = await page.locator('#btn-archivo').evaluate((b) => b.getBoundingClientRect().right)
   expect(der).toBeLessThanOrEqual(ancho)
   await captura(page, 'encabezado', false)
+  expect(errores).toEqual([])
+})
+
+test('país no reconocido: aviso en la ventana del archivo y punto gris en la lista', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page, { ...PAISES_EN_INGLES, MELI: 'Narnia' })
+  await expect(page.locator('#punto-archivo')).toBeVisible()
+  await page.click('#btn-archivo')
+  await expect(page.locator('#lista-advertencias')).toContainText('País no reconocido: «Narnia» (papeles: MELI)')
+  await page.click('#sheet [data-cerrar]:visible')
+  await page.click('#pestanas [data-pestana="analisis"]')
+  await expect(page.locator('#mapa-lista .sin-pais')).toHaveText(/^Narnia/)
+  await expect(page.locator('#mapa-lista .sin-pais i')).toHaveCSS('background-color', 'rgb(156, 156, 168)')
   expect(errores).toEqual([])
 })
