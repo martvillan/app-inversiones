@@ -1,6 +1,6 @@
 import leerExcel from 'read-excel-file/universal'
 import type { Hoja } from './planilla'
-import { armarZipSinCompresion, leerZip } from './zip'
+import { armarZipSinCompresion, leerZipConInfo } from './zip'
 
 export type Lector = 'read-excel-file' | 'respaldo nativo'
 
@@ -10,6 +10,8 @@ export interface ResultadoHojas {
   lector: Lector
   /** Error del primer intento, si se usó el respaldo. */
   errorPrimerIntento?: unknown
+  /** Bytes de restos de una versión anterior al final del archivo (respaldo). */
+  sobrantes?: number
 }
 
 /** Error de lectura que guarda también el error original de fflate y el del respaldo. */
@@ -57,7 +59,8 @@ const esErrorDeZip = (e: unknown) =>
 /**
  * Lee todas las hojas del .xlsx (solo lectura, en memoria).
  * Primero con read-excel-file. Si no puede descomprimirlo, usa el lector
- * de respaldo (descompresor nativo del navegador, con verificación de CRC)
+ * de respaldo (descompresor nativo del navegador, con verificación de CRC,
+ * que también tolera restos de una versión anterior al final del archivo)
  * y le pasa a read-excel-file el mismo contenido sin comprimir.
  */
 export async function leerHojas(bytes: Uint8Array): Promise<ResultadoHojas> {
@@ -66,11 +69,14 @@ export async function leerHojas(bytes: Uint8Array): Promise<ResultadoHojas> {
   } catch (e) {
     if (!esErrorDeZip(e)) throw e
     let respaldo: Uint8Array
+    let sobrantes: number
     try {
-      respaldo = armarZipSinCompresion(await leerZip(bytes))
+      const z = await leerZipConInfo(bytes)
+      respaldo = armarZipSinCompresion(z.entradas)
+      sobrantes = z.sobrantes
     } catch (e2) {
       throw new ErrorXlsx(e, e2)
     }
-    return { hojas: await conLibreria(respaldo), lector: 'respaldo nativo', errorPrimerIntento: e }
+    return { hojas: await conLibreria(respaldo), lector: 'respaldo nativo', errorPrimerIntento: e, sobrantes }
   }
 }

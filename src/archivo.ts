@@ -4,7 +4,7 @@ import * as db from './db'
 import { diagnosticar } from './diagnostico'
 import { procesarPlanilla, type DatosPlanilla } from './planilla'
 import { descripcion, ErrorXlsx, leerHojas, type Lector } from './xlsx'
-import { leerZip } from './zip'
+import { analizarZip } from './zip'
 
 /** Error de lectura con el diagnóstico para mostrar y copiar. */
 export class ErrorLectura extends Error {
@@ -31,6 +31,8 @@ export interface LecturaGuardada {
   lector?: Lector
   /** Si se usó el respaldo: diagnóstico del primer intento fallido. */
   diagnosticoRespaldo?: string
+  /** Bytes de restos de una versión anterior al final del archivo. */
+  restosAlFinal?: number
 }
 
 export type EstadoPermiso = 'concedido' | 'hay-que-pedir' | 'denegado' | 'sin-archivo'
@@ -80,15 +82,29 @@ export async function pedirPermiso(h: FileSystemFileHandle): Promise<EstadoPermi
   return p === 'granted' ? 'concedido' : p === 'prompt' ? 'hay-que-pedir' : 'denegado'
 }
 
-/** Lee un archivo con el handle guardado (navegadores con showOpenFilePicker). */
-export async function leerArchivo(h: FileSystemFileHandle): Promise<LecturaGuardada> {
-  let archivo: File
-  try {
-    archivo = await h.getFile()
-  } catch (e) {
-    throw new ErrorLectura(e, diagnosticar(null, null, e, navigator.userAgent, Date.now()))
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Lee un archivo con el handle guardado (navegadores con showOpenFilePicker).
+ * Si falla, vuelve a pedir el archivo y reintenta una vez: cubre el caso de
+ * leerlo justo mientras Syncthing lo reemplaza.
+ */
+export async function leerArchivo(h: FileSystemFileHandle, reintentoMs = 2000): Promise<LecturaGuardada> {
+  const unaVez = async () => {
+    let archivo: File
+    try {
+      archivo = await h.getFile()
+    } catch (e) {
+      throw new ErrorLectura(e, diagnosticar(null, null, e, navigator.userAgent, Date.now()))
+    }
+    return procesarArchivo(archivo)
   }
-  return procesarArchivo(archivo)
+  try {
+    return await unaVez()
+  } catch {
+    await espera(reintentoMs)
+    return unaVez()
+  }
 }
 
 /**
@@ -102,6 +118,7 @@ export async function procesarArchivo(archivo: File): Promise<LecturaGuardada> {
   let datos: DatosPlanilla
   let lector: Lector
   let diagnosticoRespaldo: string | undefined
+  let restosAlFinal: number | undefined
   try {
     bytes = new Uint8Array(await archivo.arrayBuffer())
     const r = await conLimiteDeTiempo(leerHojas(bytes), LIMITE_LECTURA_MS)
@@ -110,6 +127,7 @@ export async function procesarArchivo(archivo: File): Promise<LecturaGuardada> {
     if (r.lector !== 'read-excel-file') {
       diagnosticoRespaldo = await diagnosticoCompleto(archivo, bytes, r.errorPrimerIntento)
     }
+    restosAlFinal = r.sobrantes || undefined
   } catch (e) {
     throw new ErrorLectura(e, await diagnosticoCompleto(archivo, bytes, e))
   }
@@ -120,6 +138,7 @@ export async function procesarArchivo(archivo: File): Promise<LecturaGuardada> {
     datos,
     lector,
     diagnosticoRespaldo,
+    restosAlFinal,
   }
   await db.guardar(CLAVE_DATOS, lectura)
   return lectura
@@ -138,7 +157,7 @@ function conLimiteDeTiempo<T>(p: Promise<T>, ms: number): Promise<T> {
   })
 }
 
-/** Diagnóstico con SHA-256 y verificación del zip con el lector nativo. */
+/** Diagnóstico con SHA-256 y la estructura del zip (entrada por entrada, sin contenido). */
 async function diagnosticoCompleto(archivo: File, bytes: Uint8Array | null, error: unknown): Promise<string> {
   let sha256: string | undefined
   let zip: string | undefined
@@ -149,13 +168,10 @@ async function diagnosticoCompleto(archivo: File, bytes: Uint8Array | null, erro
     } catch (e) {
       sha256 = `no disponible (${descripcion(e)})`
     }
-    if (error instanceof ErrorXlsx) zip = `FALLA — ${descripcion(error.respaldo)}`
-    else {
-      try {
-        zip = `OK, ${(await leerZip(bytes)).length} entradas, tamaños y CRC correctos`
-      } catch (e) {
-        zip = `FALLA — ${descripcion(e)}`
-      }
+    try {
+      zip = await analizarZip(bytes)
+    } catch (e) {
+      zip = `no se pudo analizar (${descripcion(e)})`
     }
   }
   return diagnosticar(archivo, bytes, error, navigator.userAgent, Date.now(), { sha256, zip })

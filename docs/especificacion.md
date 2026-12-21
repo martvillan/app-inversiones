@@ -35,6 +35,14 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
 - Las fórmulas se leen por su valor calculado, el que el programa guardó en el archivo.
 - **Fechas:** fecha real de la planilla o texto día/mes/año.
 - **Números:** celdas numéricas o texto con "$", puntos de miles y coma decimal (por ejemplo, "$ 1.234,56").
+- **Archivo con restos al final:** algunas apps de Android guardan la versión nueva encima de la anterior sin acortar el archivo. Si la nueva es más corta, al final quedan bytes de la anterior, con su índice viejo, y el lector común no puede descomprimirlo.
+  - El lector de respaldo busca todas las marcas de fin de zip y usa la primera, empezando por el final, cuyo índice se lee entero (encabezados, tamaños y CRC correctos).
+  - Avisa cuántos bytes sobran.
+- **Reintento:** si la lectura con el archivo guardado falla, se vuelve a pedir el archivo y se reintenta una vez a los 2 segundos (por si Syncthing lo estaba reemplazando).
+- **Diagnóstico de lectura** (sin datos de la planilla):
+  - nombre, tamaño, fecha de modificación, bytes leídos, primeros y últimos bytes, SHA-256 y error;
+  - marcas de fin de zip encontradas, cuál se puede usar y bytes sobrantes;
+  - por cada entrada del zip: nombre interno, compresión, si usa descriptor de datos, tamaños comprimido y sin comprimir, posición, si entra en el archivo y resultado, con la primera que falla destacada.
 - Los errores dicen hoja, fila, columna (letra y título real) y motivo. Las filas con error no entran en los cálculos; el resto se muestra igual.
 
 ### 3.1 Catálogo

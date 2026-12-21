@@ -16,6 +16,7 @@ import { $, h, textoError, vaciar } from './ui/dom'
 import { cargarPrefs, guardarPrefs, prefs, type Pestana } from './ui/estado'
 import { aplicarTema } from './ui/tema'
 import { fecha as fechaAR, fechaHora, hora, hoyISO, pesos, usarCCL } from './ui/formato'
+import { cantidad } from './formato'
 import { redibujar } from './ui/graficos'
 import { abrir, hojaAbierta, iniciarHoja } from './ui/hoja'
 
@@ -232,11 +233,10 @@ async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>
     errorLectura = ''
     const resumen = `${nueva.datos.movimientos.length} movimientos, ${nueva.datos.catalogo.length} papeles en el catálogo`
     if (nueva.diagnosticoRespaldo) {
-      mensajeArchivo(
-        `Leído correctamente con el lector de respaldo (${resumen}). read-excel-file no pudo descomprimirlo: ` +
-          'copiá el diagnóstico y pasalo para corregir la causa.',
-        'aviso',
-      )
+      const restos = nueva.restosAlFinal
+        ? ` El archivo tiene ${cantidad(nueva.restosAlFinal)} bytes de más al final: restos de una versión anterior que la app de edición no borró al guardar. Se leyó la versión nueva.`
+        : ' read-excel-file no pudo descomprimirlo: copiá el diagnóstico y pasalo para corregir la causa.'
+      mensajeArchivo(`Leído correctamente con el lector de respaldo (${resumen}).${restos}`, 'aviso')
       mostrarDiagnostico(nueva.diagnosticoRespaldo)
     } else {
       ocultarDiagnostico()
