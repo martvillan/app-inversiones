@@ -6,7 +6,6 @@ import { actualizarCCLHistorial, cclHistorialGuardado, type CCLHistorialGuardado
 import { avanzarHistorial, estadoTiingo, historiales, type HistorialTicker } from './fuentes/historial'
 import { finMesAnterior, proximoLugar, sumarDias, type EstadoTiingo } from './fuentes/planificador'
 import { armarModelo, movimientosValidos, type Modelo } from './modelo'
-import { HOJA_CAT, HOJA_MOV } from './planilla'
 import * as precios from './precios'
 import type { PreciosGuardados, ResultadoActualizacion } from './precios'
 import { mezclar, SPY, tickersAPedir } from './relleno'
@@ -15,6 +14,7 @@ import { detalle, listaVentas, pintarCartera } from './ui/cartera'
 import { iniciarDividendos, pintarDividendos } from './ui/dividendos'
 import { $, h, textoError, vaciar } from './ui/dom'
 import { cargarPrefs, guardarPrefs, prefs, type Pestana } from './ui/estado'
+import { aplicarTema } from './ui/tema'
 import { fecha as fechaAR, fechaHora, hora, hoyISO, pesos, usarCCL } from './ui/formato'
 import { redibujar } from './ui/graficos'
 import { abrir, hojaAbierta, iniciarHoja } from './ui/hoja'
@@ -365,10 +365,11 @@ async function avanzar() {
 
 async function iniciar() {
   cargarPrefs()
+  aplicarTema(prefs.tema)
   iniciarHoja()
   registrarServiceWorker($('aviso-version'), $<HTMLButtonElement>('btn-actualizar-version'))
   const pie = $('pie-app')
-  pie.textContent = `Compilada ${fechaHora(Date.parse(__FECHA_COMPILACION__))}. Hojas: "${HOJA_MOV}" y "${HOJA_CAT}". La app solo lee el archivo, nunca lo modifica.`
+  pie.textContent = `Compilada ${fechaHora(Date.parse(__FECHA_COMPILACION__))}. Las hojas se reconocen por sus títulos (fila 1). La app solo lee el archivo, nunca lo modifica.`
   versionServiceWorker().then((v) => {
     if (v) pie.textContent += ` Versión ${v}.`
   })
@@ -409,6 +410,13 @@ async function iniciar() {
     requestAnimationFrame(() => ($('errores').hidden ? $('archivo-mensaje') : $('errores')).scrollIntoView({ block: 'start' }))
   })
 
+  $('tema').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-tema]')
+    if (!b) return
+    prefs.tema = b.dataset.tema as typeof prefs.tema
+    aplicarTema(prefs.tema)
+    guardarPrefs()
+  })
   $('moneda').addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('[data-moneda]')
     if (!b) return

@@ -83,10 +83,10 @@ export function detalle(m: Modelo, t: string) {
   const movimientos = [...p.movimientos].reverse().map((mv) => {
     if (mv.operacion === 'Dividendo')
       return h('div', 'mv', h('span', undefined, 'Dividendo', h('small', undefined, fecha(mv.fecha))), h('span', 'r up', `+${usd2(mv.montoUSD)}`))
-    const esRatio = mv.operacion === 'Compra' && !mv.montoARS && !mv.comisionARS
+    const esRatio = mv.operacion === 'Compra' && !mv.montoARS
     const titulo = mv.operacion === 'Venta' ? 'Venta' : esRatio ? 'Cambio de ratio' : 'Compra'
     const derecha = esRatio
-      ? h('span', 'r', `+${numero(mv.cantidad, 6)} CEDEARs`, h('small', undefined, 'Sin costo'))
+      ? h('span', 'r', `+${numero(mv.cantidad, 6)} CEDEARs`, h('small', undefined, mv.comisionARS ? `Comisión ${pesos(mv.comisionARS)}` : 'Sin costo'))
       : h('span', 'r', `${mv.operacion === 'Venta' ? '−' : '+'}${numero(mv.cantidad, 6)} CEDEARs`, h('small', undefined, `${pesos(mv.montoARS)} · CCL ${pesos(mv.ccl)}`))
     return h('div', 'mv', h('span', undefined, titulo, h('small', undefined, fecha(mv.fecha))), derecha)
   })

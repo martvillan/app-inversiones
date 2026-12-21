@@ -21,34 +21,55 @@ Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Si al
 
 ## 3. Planilla
 
-Un archivo `.xlsx` con dos hojas. Lectura, permisos, copia guardada, diagnóstico y validaciones: se mantiene lo que ya funciona en la prueba técnica.
+Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia (la app se adapta a ella). Lectura, permisos, copia guardada y diagnóstico: se mantiene lo que ya funciona en la prueba técnica.
+
+- **Cada hoja se reconoce por sus títulos (fila 1), no por su nombre.** Para movimientos y para catálogo se elige la hoja que tiene más títulos de los esperados (al menos 3).
+- Los títulos se comparan sin tildes, sin distinguir mayúsculas y con espacios simples ("Operacion", "OPERACIÓN" y "Operación" valen igual).
+- El orden de las columnas no importa. Las columnas desconocidas se ignoran.
+- Si falta un título, se informa con el nombre real de la hoja. Si ninguna hoja tiene los títulos, se informa cuáles se buscaron.
+- **El orden de las filas no importa** (se pueden cargar, por ejemplo, dividendos viejos al final). Antes de calcular, los movimientos se ordenan por fecha y, dentro del mismo día, por número de fila.
+- Las fórmulas se leen por su valor calculado, el que el programa guardó en el archivo.
+- **Fechas:** fecha real de la planilla o texto día/mes/año.
+- **Números:** celdas numéricas o texto con "$", puntos de miles y coma decimal (por ejemplo, "$ 1.234,56").
+- Los errores dicen hoja, fila, columna (letra y título real) y motivo. Las filas con error no entran en los cálculos; el resto se muestra igual.
 
 ### 3.1 Catálogo
 
 | Columna | Contenido |
 |---|---|
-| Ticker | El de EE.UU. Une las dos hojas. |
-| Empresa | Nombre. |
-| Sector | Texto libre. |
-| País | Texto libre. Los ETF llevan su propio país (por ejemplo, Brasil para un ETF de Brasil). |
-| Ratio | Número: CEDEARs por acción. Siempre el vigente. |
+| Ticker | El de EE.UU. Une las dos hojas. Obligatorio y sin repetir. |
+| Name | Empresa. |
+| Industry | Sector. Texto libre. |
+| Location | País. Texto libre. Los ETF llevan su propio país (por ejemplo, Brasil para un ETF de Brasil). |
+| Ratio | CEDEARs por acción, siempre el vigente, mayor que 0. Formato "700:1": se toma el número antes de ":". |
+
+- **Ratio:** también se acepta un número solo.
+- Si Google Sheets guardó "700:1" como hora o duración (700:01:00), se recupera el 700 a partir de las horas, sin los minutos.
 
 ### 3.2 Movimientos
 
 | Columna | Contenido |
 |---|---|
 | Fecha | Día/mes/año. |
-| Operación | Compra, Venta o Dividendo. |
-| Ticker | Debe existir en el Catálogo. |
-| Cantidad | CEDEARs. |
-| Monto ARS | Sin comisión. |
-| Comisión ARS | En pesos. |
 | CCL | El de ese día. |
-| Monto USD | Dividendos (siempre se cobran en dólares). |
+| Ticker | Debe existir en el Catálogo. |
+| Precio | Precio de cada CEDEAR en pesos. Monto ARS = Precio × Cantidad. |
+| Cantidad | CEDEARs. |
+| Comision | En pesos (puede ser una fórmula). Vacía = 0. |
+| Operación | Compra, Venta o Dividendo. |
+| Dividendo USD | Dividendos (siempre se cobran en dólares). |
 
-- **Cambio de ratio:** se carga como Compra con Monto y Comisión en 0 y la cantidad de CEDEARs recibidos. El usuario actualiza el ratio en el Catálogo.
-- **Dividendos:** se cobran siempre en dólares. La fila Dividendo usa solo Fecha, Ticker y Monto USD; Cantidad, Monto ARS, Comisión ARS y CCL quedan vacíos. No hay columna Moneda (si la planilla la tiene, se ignora).
-- Validaciones: las de la prueba técnica (Compra y Venta con cantidad y CCL mayores que 0; monto y comisión pueden ser 0; Dividendo con Monto USD mayor que 0; tickers existentes; ratio mayor que 0 y sin repetir).
+- **Compra y Venta** usan las mismas columnas:
+  - Cantidad mayor que 0;
+  - Precio obligatorio, 0 o más (mayor que 0 en una Venta);
+  - Comision 0 o más;
+  - CCL mayor que 0.
+- **Cambio de ratio:** se carga como Compra con Precio 0 y la cantidad de CEDEARs recibidos. El CCL puede faltar (solo hace falta si hay comisión, para pasarla a dólares). El usuario actualiza el ratio en el Catálogo.
+- **Dividendos:** se cobran siempre en dólares. La fila Dividendo usa solo Fecha, Ticker y Dividendo USD (mayor que 0); las demás columnas se ignoran.
+- **Filas que se ignoran sin error** (el usuario arrastra "Compra" y las fórmulas hasta abajo):
+  - sin Ticker o sin Cantidad, aunque tengan Operación, comisión o fórmulas;
+  - un Dividendo sin Ticker o sin Dividendo USD.
+- **Una fila con Ticker y Cantidad** pero sin Operación, o con otra operación, es un error.
 
 ## 4. Fuentes de datos
 
@@ -78,9 +99,9 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 ### 5.1 Por papel
 
-- **Costo de una compra** = (Monto ARS + Comisión ARS) ÷ CCL.
+- **Costo de una compra** = (Monto ARS + Comision) ÷ CCL.
 - **Costo de lo que se tiene:** suma de compras; una venta descuenta la parte proporcional (costo promedio).
-- **Resultado de una venta** = (Monto ARS − Comisión ARS) ÷ CCL − costo proporcional. Va al resultado de la cartera, no al del papel.
+- **Resultado de una venta** = (Monto ARS − Comision) ÷ CCL − costo proporcional. Va al resultado de la cartera, no al del papel.
 - **Acciones** = CEDEARs ÷ ratio.
 - **Valor** = acciones × precio de hoy.
 - **Precio del CEDEAR (ARS)** = precio de hoy ÷ ratio × CCL de hoy.
@@ -148,6 +169,16 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - Botones y zonas táctiles de al menos 44 px; números alineados; mismas etiquetas en toda la app.
 - Gráficos dibujados en SVG dentro de la app. Mapa con una librería libre instalada con npm (el prototipo usa el mapa mundial de jsvectormap, licencia MIT).
 - Cuando no hay datos: «Sin datos».
+- **Ícono:** cuadrado #16161a con esquinas redondeadas, una línea de evolución clara (#ececf1) y un punto violeta (#7f5af0) al final. Fuente: `public/icono.svg`; los PNG se generan con `scripts/iconos.mjs`:
+  - 192 y 512 px;
+  - favicon de 32 px;
+  - apple-touch-icon de 180 px, a sangre;
+  - versión maskable para Android (192 y 512 px): fondo #16161a a sangre, sin esquinas, con el dibujo achicado al 80 % para que entre en la zona segura.
+- `theme_color` y `background_color` del manifest: #16161a.
+- **Tema** (Configuración, en la ventana del ícono del archivo): Oscuro u OLED.
+  - OLED: fondo #000000; tarjetas y paneles apenas más claros (#0e0e11) con los bordes de siempre. Textos, acento, verde, rojo y gráficos no cambian.
+  - La elección se guarda en el teléfono (almacenamiento local del navegador) y se aplica antes del primer dibujo al reabrir.
+  - La barra de estado de Android toma el color del tema (#16161a u #000000).
 
 ## 8. Pendiente
 

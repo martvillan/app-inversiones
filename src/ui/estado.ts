@@ -9,10 +9,11 @@ export interface Prefs {
   cierre: 'm' | 'a'
   anio: string // 'todos' o yyyy
   mes: number | null
+  tema: 'oscuro' | 'oled'
 }
 
 const CLAVE = 'cedears-prefs'
-export const prefs: Prefs = { moneda: 'USD', pestana: 'cartera', orden: 'tamano', conDiv: false, cierre: 'a', anio: 'todos', mes: null }
+export const prefs: Prefs = { moneda: 'USD', pestana: 'cartera', orden: 'tamano', conDiv: false, cierre: 'a', anio: 'todos', mes: null, tema: 'oscuro' }
 
 export function cargarPrefs() {
   try {
@@ -23,6 +24,7 @@ export function cargarPrefs() {
     if (typeof g.conDiv === 'boolean') prefs.conDiv = g.conDiv
     if (g.cierre === 'm' || g.cierre === 'a') prefs.cierre = g.cierre
     if (typeof g.anio === 'string') prefs.anio = g.anio
+    if (g.tema === 'oscuro' || g.tema === 'oled') prefs.tema = g.tema
   } catch {
     // preferencias dañadas: se usan las de fábrica
   }

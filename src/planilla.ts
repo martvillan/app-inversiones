@@ -1,5 +1,6 @@
-// Lectura y validación de la planilla. Funciones puras (sin DOM) para
-// poder probarlas con Vitest.
+// Lectura y validación de la planilla, en el formato del usuario
+// (docs/especificacion.md, sección 3). Cada hoja se reconoce por sus
+// títulos de la fila 1, no por su nombre. Funciones puras (sin DOM).
 
 export type Celda = string | number | boolean | Date | null | undefined
 export type Hoja = Celda[][]
@@ -21,12 +22,14 @@ export interface Movimiento {
   operacion: Operacion | null
   ticker: string | null
   cantidad: number | null
+  /** Precio de cada CEDEAR en pesos (Compra y Venta). */
+  precio: number | null
+  /** Monto ARS = Precio × Cantidad. */
   montoARS: number | null
   comisionARS: number | null
   ccl: number | null
+  /** Dividendo USD (solo dividendos). */
   montoUSD: number | null
-  /** Texto original de cada celda, para mostrar "tal como se leyó". */
-  crudo: string[]
   conError: boolean
 }
 
@@ -45,22 +48,6 @@ export interface DatosPlanilla {
   catalogo: ItemCatalogo[]
   errores: ErrorPlanilla[]
 }
-
-export const HOJA_MOV = 'Movimientos'
-export const HOJA_CAT = 'Catálogo'
-
-export const COLS_MOV = [
-  'Fecha',
-  'Operación',
-  'Ticker',
-  'Cantidad',
-  'Monto ARS',
-  'Comisión ARS',
-  'CCL',
-  'Monto USD',
-] as const
-
-export const COLS_CAT = ['Ticker', 'Empresa', 'Sector', 'País', 'Ratio'] as const
 
 /** Sin tildes, minúsculas, espacios simples. */
 export function normalizar(s: string): string {
@@ -148,7 +135,8 @@ export function parsearFecha(c: Celda): string | null {
 export function parsearNumero(c: Celda): number | null {
   if (typeof c === 'number') return Number.isFinite(c) ? c : null
   if (typeof c !== 'string') return null
-  let s = c.trim().replace(/\s/g, '').replace(/^\$/, '').replace(/^US\$/i, '')
+  // "$ 1.234,56", "-$ 5", "$-5", "US$ 3": se quita el signo de pesos o dólares.
+  let s = c.trim().replace(/\s/g, '').replace(/^(-?)(US)?\$/i, '$1')
   if (s === '') return null
   if (s.includes(',')) {
     s = s.replace(/\./g, '').replace(',', '.')
@@ -160,210 +148,219 @@ export function parsearNumero(c: Celda): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-// ---------- Encabezados ----------
+// ---------- Ratio ----------
 
-/** Devuelve índice de columna por nombre esperado, o errores si faltan. */
-function mapearEncabezados(
-  hoja: string,
-  filaEnc: Celda[] | undefined,
-  esperadas: readonly string[],
-  errores: ErrorPlanilla[],
-): Map<string, number> | null {
-  const mapa = new Map<string, number>()
-  const presentes = new Map<string, number>()
-  ;(filaEnc ?? []).forEach((c, i) => {
-    if (!vacia(c)) {
-      const k = normalizar(String(c))
-      if (!presentes.has(k)) presentes.set(k, i)
-    }
+const DIA_MS = 86400000
+
+/**
+ * Horas de una celda que read-excel-file convirtió en Date (duración u hora:
+ * Google Sheets a veces guarda "700:1" como 700:01:00). Se invierte su
+ * conversión de número de serie de Excel (parseExcelTimestamp):
+ * ms = (serie − 1 − (serie ≥ 60 ? 1 : 0) − 25567) × día.
+ */
+export function horasDeDate(d: Date): number | null {
+  const ms = d.getTime()
+  if (Number.isNaN(ms)) return null
+  let serie = ms / DIA_MS + 25568
+  if (serie >= 59) serie += 1
+  return serie * 24
+}
+
+/** Ratio: "700:1" → 700; duración u hora (Date) → sus horas; número solo. */
+export function parsearRatio(c: Celda): number | null {
+  if (c instanceof Date) {
+    const h = horasDeDate(c)
+    return h === null ? null : Math.floor(h + 1e-6)
+  }
+  if (typeof c === 'string') {
+    const m = /^\s*([\d.,]+)\s*:\s*\d+([.,]\d+)?\s*(:\s*\d+\s*)?$/.exec(c)
+    if (m) return parsearNumero(m[1])
+  }
+  return parsearNumero(c)
+}
+
+// ---------- Hojas y títulos ----------
+
+export const TITULOS_MOV = ['Fecha', 'CCL', 'Ticker', 'Precio', 'Cantidad', 'Comision', 'Operación', 'Dividendo USD'] as const
+export const TITULOS_CAT = ['Ticker', 'Name', 'Ratio', 'Industry', 'Location'] as const
+const MIN_TITULOS = 3
+
+interface HojaReconocida {
+  nombre: string
+  datos: Hoja
+  /** Índice de columna por título esperado. */
+  cols: Map<string, number>
+  /** Título tal como está en la planilla. */
+  textos: Map<string, string>
+  faltan: string[]
+}
+
+function reconocer(nombre: string, datos: Hoja, esperados: readonly string[]): HojaReconocida {
+  const presentes = new Map<string, [number, string]>()
+  ;(datos[0] ?? []).forEach((c, i) => {
+    if (vacia(c)) return
+    const k = normalizar(String(c))
+    if (!presentes.has(k)) presentes.set(k, [i, String(c).trim()])
   })
+  const cols = new Map<string, number>()
+  const textos = new Map<string, string>()
   const faltan: string[] = []
-  for (const col of esperadas) {
-    const i = presentes.get(normalizar(col))
-    if (i === undefined) faltan.push(col)
-    else mapa.set(col, i)
+  for (const t of esperados) {
+    const p = presentes.get(normalizar(t))
+    if (p) {
+      cols.set(t, p[0])
+      textos.set(t, p[1])
+    } else faltan.push(t)
   }
-  if (faltan.length) {
-    errores.push({
-      hoja,
-      fila: 1,
-      columna: '',
-      mensaje: `Faltan columnas en la fila de encabezados: ${faltan.join(', ')}.`,
-    })
-    return null
+  return { nombre, datos, cols, textos, faltan }
+}
+
+/** La hoja con más títulos de los esperados (al menos MIN_TITULOS). */
+function elegirHoja(hojas: Map<string, Hoja>, esperados: readonly string[], excluir?: string): HojaReconocida | null {
+  let mejor: HojaReconocida | null = null
+  for (const [nombre, datos] of hojas) {
+    if (nombre === excluir) continue
+    const r = reconocer(nombre, datos, esperados)
+    if (r.cols.size >= MIN_TITULOS && (!mejor || r.cols.size > mejor.cols.size)) mejor = r
   }
-  return mapa
+  return mejor
 }
 
 // ---------- Validación principal ----------
 
 export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
   const errores: ErrorPlanilla[] = []
+  const lista = (t: readonly string[]) => t.join(', ')
 
-  const buscarHoja = (nombre: string): Hoja | undefined => {
-    for (const [n, datos] of hojas) if (normalizar(n) === normalizar(nombre)) return datos
-    return undefined
+  // Primero movimientos (más títulos propios); el catálogo, entre las demás.
+  const hMov = elegirHoja(hojas, TITULOS_MOV)
+  const hCat = elegirHoja(hojas, TITULOS_CAT, hMov?.nombre)
+  const hojaMov = hMov?.nombre ?? 'Movimientos'
+  const hojaCat = hCat?.nombre ?? 'Catálogo'
+
+  const completa = (h: HojaReconocida | null, tipo: string, titulos: readonly string[], nombre: string): boolean => {
+    if (!h) {
+      errores.push({ hoja: nombre, fila: 0, columna: '', mensaje: `No se encontró la hoja de ${tipo}: ninguna hoja tiene en la fila 1 los títulos ${lista(titulos)}.` })
+      return false
+    }
+    if (h.faltan.length) {
+      errores.push({ hoja: h.nombre, fila: 1, columna: '', mensaje: `Faltan columnas en la fila 1: ${lista(h.faltan)}.` })
+      return false
+    }
+    return true
   }
 
   // --- Catálogo ---
   const catalogo: ItemCatalogo[] = []
-  const hojaCat = buscarHoja(HOJA_CAT)
-  if (!hojaCat) {
-    errores.push({ hoja: HOJA_CAT, fila: 0, columna: '', mensaje: `No existe la hoja "${HOJA_CAT}".` })
-  } else {
-    const cols = mapearEncabezados(HOJA_CAT, hojaCat[0], COLS_CAT, errores)
-    if (cols) {
-      const col = (n: (typeof COLS_CAT)[number]) => `${letraColumna(cols.get(n)!)} (${n})`
-      const vistos = new Map<string, number>()
-      hojaCat.slice(1).forEach((fila, i) => {
-        const nFila = i + 2
-        const v = (n: (typeof COLS_CAT)[number]) => fila[cols.get(n)!]
-        if (COLS_CAT.every((n) => vacia(v(n)))) return
-        const err = (columna: string, mensaje: string) => {
-          errores.push({ hoja: HOJA_CAT, fila: nFila, columna, mensaje })
-          item.conError = true
-        }
-        const item: ItemCatalogo = {
-          fila: nFila,
-          ticker: null,
-          empresa: celdaATexto(v('Empresa')),
-          sector: celdaATexto(v('Sector')),
-          pais: celdaATexto(v('País')),
-          ratio: null,
-          conError: false,
-        }
-        const t = celdaATexto(v('Ticker')).trim().toUpperCase()
-        if (!t) err(col('Ticker'), 'Ticker vacío.')
-        else {
-          item.ticker = t
-          const previa = vistos.get(t)
-          if (previa !== undefined) err(col('Ticker'), `Ticker repetido: ${t} ya está en la fila ${previa}.`)
-          else vistos.set(t, nFila)
-        }
-        const r = parsearNumero(v('Ratio'))
-        if (vacia(v('Ratio'))) err(col('Ratio'), 'Ratio vacío.')
-        else if (r === null) err(col('Ratio'), `Ratio no es un número: "${celdaATexto(v('Ratio'))}".`)
-        else if (r <= 0) err(col('Ratio'), `Ratio debe ser mayor que 0 (vale ${r}).`)
-        else item.ratio = r
-        catalogo.push(item)
-      })
-    }
+  if (completa(hCat, 'catálogo', TITULOS_CAT, hojaCat)) {
+    const h = hCat!
+    type C = (typeof TITULOS_CAT)[number]
+    const col = (n: C) => `${letraColumna(h.cols.get(n)!)} (${h.textos.get(n)})`
+    const vistos = new Map<string, number>()
+    h.datos.slice(1).forEach((fila, i) => {
+      const nFila = i + 2
+      const v = (n: C) => fila[h.cols.get(n)!]
+      if (TITULOS_CAT.every((n) => vacia(v(n)))) return
+      const item: ItemCatalogo = {
+        fila: nFila,
+        ticker: null,
+        empresa: celdaATexto(v('Name')).trim(),
+        sector: celdaATexto(v('Industry')).trim(),
+        pais: celdaATexto(v('Location')).trim(),
+        ratio: null,
+        conError: false,
+      }
+      const err = (n: C, mensaje: string) => {
+        errores.push({ hoja: h.nombre, fila: nFila, columna: col(n), mensaje })
+        item.conError = true
+      }
+      const t = celdaATexto(v('Ticker')).trim().toUpperCase()
+      if (!t) err('Ticker', 'Ticker vacío.')
+      else {
+        item.ticker = t
+        const previa = vistos.get(t)
+        if (previa !== undefined) err('Ticker', `Ticker repetido: ${t} ya está en la fila ${previa}.`)
+        else vistos.set(t, nFila)
+      }
+      const crudo = v('Ratio')
+      const r = parsearRatio(crudo)
+      if (vacia(crudo)) err('Ratio', 'Ratio vacío.')
+      else if (r === null) err('Ratio', `Ratio no válido: "${celdaATexto(crudo)}" (usar, por ejemplo, 700:1).`)
+      else if (r <= 0) err('Ratio', `Ratio debe ser mayor que 0 (vale ${r}).`)
+      else item.ratio = r
+      catalogo.push(item)
+    })
   }
   const tickersCatalogo = new Set(catalogo.map((c) => c.ticker).filter((t): t is string => !!t))
 
   // --- Movimientos ---
   const movimientos: Movimiento[] = []
-  const hojaMov = buscarHoja(HOJA_MOV)
-  if (!hojaMov) {
-    errores.push({ hoja: HOJA_MOV, fila: 0, columna: '', mensaje: `No existe la hoja "${HOJA_MOV}".` })
-  } else {
-    const cols = mapearEncabezados(HOJA_MOV, hojaMov[0], COLS_MOV, errores)
-    if (cols) {
-      type C = (typeof COLS_MOV)[number]
-      const col = (n: C) => `${letraColumna(cols.get(n)!)} (${n})`
-      hojaMov.slice(1).forEach((fila, i) => {
-        const nFila = i + 2
-        const v = (n: C) => fila[cols.get(n)!]
-        if (COLS_MOV.every((n) => vacia(v(n)))) return
-        const m: Movimiento = {
-          fila: nFila,
-          fecha: null,
-          operacion: null,
-          ticker: null,
-          cantidad: null,
-          montoARS: null,
-          comisionARS: null,
-          ccl: null,
-          montoUSD: null,
-          crudo: COLS_MOV.map((n) => celdaATexto(v(n))),
-          conError: false,
-        }
-        const err = (c: C, mensaje: string) => {
-          errores.push({ hoja: HOJA_MOV, fila: nFila, columna: col(c), mensaje })
-          m.conError = true
-        }
-        const texto = (c: C) => celdaATexto(v(c))
+  if (completa(hMov, 'movimientos', TITULOS_MOV, hojaMov)) {
+    const h = hMov!
+    type C = (typeof TITULOS_MOV)[number]
+    const col = (n: C) => `${letraColumna(h.cols.get(n)!)} (${h.textos.get(n)})`
+    const ops: Record<string, Operacion> = { compra: 'Compra', venta: 'Venta', dividendo: 'Dividendo' }
+    h.datos.slice(1).forEach((fila, i) => {
+      const nFila = i + 2
+      const v = (n: C) => fila[h.cols.get(n)!]
+      const texto = (n: C) => celdaATexto(v(n))
+      const opTexto = normalizar(texto('Operación'))
+      const operacion = ops[opTexto] ?? null
+      // Filas arrastradas ("Compra" y fórmulas hasta abajo): se ignoran.
+      if (vacia(v('Ticker'))) return
+      if (operacion === 'Dividendo' ? vacia(v('Dividendo USD')) : vacia(v('Cantidad'))) return
 
-        /** Número opcional: si está, tiene que ser número. */
-        const numOpc = (c: C): number | null => {
-          if (vacia(v(c))) return null
-          const n = parsearNumero(v(c))
-          if (n === null) err(c, `No es un número: "${texto(c)}".`)
-          return n
+      const m: Movimiento = {
+        fila: nFila, fecha: null, operacion, ticker: null, cantidad: null, precio: null,
+        montoARS: null, comisionARS: null, ccl: null, montoUSD: null, conError: false,
+      }
+      const err = (n: C, mensaje: string) => {
+        errores.push({ hoja: h.nombre, fila: nFila, columna: col(n), mensaje })
+        m.conError = true
+      }
+      const num = (n: C, minimo: 'mayor' | 'cero', obligatorio = true): number | null => {
+        if (vacia(v(n))) {
+          if (obligatorio) err(n, 'Obligatorio.')
+          return null
         }
-        const numMayorCero = (c: C): number | null => {
-          if (vacia(v(c))) {
-            err(c, 'Obligatorio.')
-            return null
-          }
-          const n = numOpc(c)
-          if (n !== null && n <= 0) {
-            err(c, `Debe ser mayor que 0 (vale ${n}).`)
-            return null
-          }
-          return n
-        }
-        const numCeroOMas = (c: C): number | null => {
-          if (vacia(v(c))) {
-            err(c, 'Obligatorio (si no corresponde, cargar 0).')
-            return null
-          }
-          const n = numOpc(c)
-          if (n !== null && n < 0) {
-            err(c, `No puede ser negativo (vale ${n}).`)
-            return null
-          }
-          return n
-        }
+        const x = parsearNumero(v(n))
+        if (x === null) err(n, `No es un número: "${texto(n)}".`)
+        else if (minimo === 'mayor' && x <= 0) err(n, `Debe ser mayor que 0 (vale ${x}).`)
+        else if (minimo === 'cero' && x < 0) err(n, `No puede ser negativo (vale ${x}).`)
+        else return x
+        return null
+      }
 
-        // Fecha
-        if (vacia(v('Fecha'))) err('Fecha', 'Obligatoria.')
-        else {
-          m.fecha = parsearFecha(v('Fecha'))
-          if (!m.fecha) err('Fecha', `Fecha inválida: "${texto('Fecha')}" (usar día/mes/año).`)
-        }
+      if (vacia(v('Fecha'))) err('Fecha', 'Obligatoria.')
+      else {
+        m.fecha = parsearFecha(v('Fecha'))
+        if (!m.fecha) err('Fecha', `Fecha inválida: "${texto('Fecha')}" (usar día/mes/año).`)
+      }
+      const t = texto('Ticker').trim().toUpperCase()
+      m.ticker = t
+      if (hCat && !tickersCatalogo.has(t)) err('Ticker', `${t} no está en el Catálogo.`)
 
-        // Ticker
-        const t = texto('Ticker').trim().toUpperCase()
-        if (!t) err('Ticker', 'Obligatorio.')
-        else {
-          m.ticker = t
-          if (hojaCat && !tickersCatalogo.has(t)) err('Ticker', `${t} no está en el Catálogo.`)
-        }
-
-        // Operación
-        const op = normalizar(texto('Operación'))
-        const ops: Record<string, Operacion> = { compra: 'Compra', venta: 'Venta', dividendo: 'Dividendo' }
-        m.operacion = ops[op] ?? null
-        if (!op) err('Operación', 'Obligatoria (Compra, Venta o Dividendo).')
-        else if (!m.operacion) err('Operación', `"${texto('Operación')}" no es Compra, Venta ni Dividendo.`)
-
-
-        if (m.operacion === 'Compra' || m.operacion === 'Venta') {
-          m.cantidad = numMayorCero('Cantidad')
-          m.ccl = numMayorCero('CCL')
-          m.montoARS = numCeroOMas('Monto ARS')
-          m.comisionARS = numCeroOMas('Comisión ARS')
-          m.montoUSD = numOpc('Monto USD')
-        } else if (m.operacion === 'Dividendo') {
-          m.cantidad = numOpc('Cantidad')
-          m.ccl = numOpc('CCL')
-          m.comisionARS = numOpc('Comisión ARS')
-          m.montoARS = numOpc('Monto ARS')
-          // Los dividendos se cobran siempre en dólares.
-          m.montoUSD = numMayorCero('Monto USD')
-        } else {
-          m.cantidad = numOpc('Cantidad')
-          m.ccl = numOpc('CCL')
-          m.montoARS = numOpc('Monto ARS')
-          m.comisionARS = numOpc('Comisión ARS')
-          m.montoUSD = numOpc('Monto USD')
-        }
-        movimientos.push(m)
-      })
-    }
+      if (!opTexto) err('Operación', 'Obligatoria (Compra, Venta o Dividendo).')
+      else if (!operacion) err('Operación', `"${texto('Operación')}" no es Compra, Venta ni Dividendo.`)
+      else if (operacion === 'Dividendo') {
+        // Los dividendos se cobran siempre en dólares.
+        m.montoUSD = num('Dividendo USD', 'mayor')
+      } else {
+        m.cantidad = num('Cantidad', 'mayor')
+        m.precio = num('Precio', operacion === 'Venta' ? 'mayor' : 'cero')
+        m.comisionARS = num('Comision', 'cero', false) ?? (vacia(v('Comision')) ? 0 : null)
+        // Compra con Precio 0 = cambio de ratio: el CCL solo hace falta para
+        // pasar a dólares una comisión, si la hay.
+        if (operacion === 'Compra' && m.precio === 0 && !m.comisionARS) {
+          const c = parsearNumero(v('CCL'))
+          m.ccl = c !== null && c > 0 ? c : null
+        } else m.ccl = num('CCL', 'mayor')
+        if (m.precio !== null && m.cantidad !== null) m.montoARS = m.precio * m.cantidad
+      }
+      movimientos.push(m)
+    })
   }
 
-  errores.sort((a, b) => (a.hoja === b.hoja ? a.fila - b.fila : a.hoja === HOJA_MOV ? -1 : 1))
+  errores.sort((a, b) => (a.hoja === b.hoja ? a.fila - b.fila : a.hoja === hojaMov ? -1 : 1))
   return { movimientos, catalogo, errores }
 }

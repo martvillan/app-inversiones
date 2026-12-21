@@ -52,10 +52,13 @@ export function movimientosValidos(d: DatosPlanilla): Mov[] {
       if (!m.montoUSD) continue
       salida.push({ fila: m.fila, fecha: m.fecha, operacion: 'Dividendo', ticker: m.ticker, cantidad: 0, montoARS: 0, comisionARS: 0, ccl: 0, montoUSD: m.montoUSD })
     } else {
-      if (!m.cantidad || !m.ccl) continue
+      if (!m.cantidad || m.montoARS === null) continue
+      const comision = m.comisionARS ?? 0
+      // Cambio de ratio (Precio 0): el CCL puede faltar; solo se usa si hay comisión.
+      if (!m.ccl && (m.montoARS > 0 || comision > 0)) continue
       salida.push({
         fila: m.fila, fecha: m.fecha, operacion: m.operacion, ticker: m.ticker, cantidad: m.cantidad,
-        montoARS: m.montoARS ?? 0, comisionARS: m.comisionARS ?? 0, ccl: m.ccl, montoUSD: 0,
+        montoARS: m.montoARS, comisionARS: comision, ccl: m.ccl || 1, montoUSD: 0,
       })
     }
   }
@@ -83,7 +86,7 @@ export function armarModelo(e: EntradaModelo): Modelo {
 
   // CCL de fechas pasadas: ArgentinaDatos; respaldo, interpolación entre los
   // CCL de los movimientos y el de hoy.
-  const puntos: [string, number][] = movs.filter((m) => m.ccl > 0).map((m) => [m.fecha, m.ccl])
+  const puntos: [string, number][] = movs.filter((m) => m.montoARS > 0 && m.ccl > 0).map((m) => [m.fecha, m.ccl])
   if (cclHoy) puntos.push([e.hoy, cclHoy])
   const memo = new Map<string, number | null>()
   const ccl = (fecha: string | null) => {
