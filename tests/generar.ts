@@ -41,7 +41,13 @@ function celda(ref: string, v: Valor): string {
 
 function hojaXML(original: string, filas: Valor[][]): string {
   const col = (i: number) => String.fromCharCode(65 + i)
-  const datos = filas.map((f, r) => `<row r="${r + 1}">${f.map((v, i) => celda(`${col(i)}${r + 1}`, v)).join('')}</row>`).join('')
+  // Una fila sin celdas no se escribe (como hacen Excel y Google Sheets).
+  const datos = filas
+    .map((f, r) => {
+      const celdas = f.map((v, i) => celda(`${col(i)}${r + 1}`, v)).join('')
+      return celdas ? `<row r="${r + 1}">${celdas}</row>` : ''
+    })
+    .join('')
   return original.replace(/<sheetData>[\s\S]*<\/sheetData>/, `<sheetData>${datos}</sheetData>`).replace(/<dimension[^>]*\/>/, '')
 }
 

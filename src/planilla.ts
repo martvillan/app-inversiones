@@ -1,6 +1,6 @@
 // Lectura y validación de la planilla, en el formato del usuario
 // (docs/especificacion.md, sección 3). Cada hoja se reconoce por sus
-// títulos de la fila 1, no por su nombre. Funciones puras (sin DOM).
+// títulos (en las primeras 10 filas), no por su nombre. Funciones puras (sin DOM).
 
 export type Celda = string | number | boolean | Date | null | undefined
 export type Hoja = Celda[][]
@@ -184,10 +184,14 @@ export function parsearRatio(c: Celda): number | null {
 export const TITULOS_MOV = ['Fecha', 'CCL', 'Ticker', 'Precio', 'Cantidad', 'Comision', 'Operación', 'Dividendo USD'] as const
 export const TITULOS_CAT = ['Ticker', 'Name', 'Ratio', 'Industry', 'Location'] as const
 const MIN_TITULOS = 3
+/** La fila de títulos se busca entre las primeras filas de cada hoja. */
+export const MAX_FILA_TITULOS = 10
 
 interface HojaReconocida {
   nombre: string
   datos: Hoja
+  /** Índice (desde 0) de la fila de títulos: fila real = filaTitulos + 1. */
+  filaTitulos: number
   /** Índice de columna por título esperado. */
   cols: Map<string, number>
   /** Título tal como está en la planilla. */
@@ -195,9 +199,23 @@ interface HojaReconocida {
   faltan: string[]
 }
 
+/**
+ * Busca la fila de títulos entre las primeras MAX_FILA_TITULOS filas: la que
+ * tiene más títulos reconocidos (si empatan, la de más arriba). Lo que haya
+ * arriba se ignora.
+ */
 function reconocer(nombre: string, datos: Hoja, esperados: readonly string[]): HojaReconocida {
+  let mejor: HojaReconocida | null = null
+  for (let i = 0; i < Math.min(MAX_FILA_TITULOS, datos.length); i++) {
+    const r = reconocerFila(nombre, datos, i, esperados)
+    if (!mejor || r.cols.size > mejor.cols.size) mejor = r
+  }
+  return mejor ?? reconocerFila(nombre, datos, 0, esperados)
+}
+
+function reconocerFila(nombre: string, datos: Hoja, filaTitulos: number, esperados: readonly string[]): HojaReconocida {
   const presentes = new Map<string, [number, string]>()
-  ;(datos[0] ?? []).forEach((c, i) => {
+  ;(datos[filaTitulos] ?? []).forEach((c, i) => {
     if (vacia(c)) return
     const k = normalizar(String(c))
     if (!presentes.has(k)) presentes.set(k, [i, String(c).trim()])
@@ -212,7 +230,7 @@ function reconocer(nombre: string, datos: Hoja, esperados: readonly string[]): H
       textos.set(t, p[1])
     } else faltan.push(t)
   }
-  return { nombre, datos, cols, textos, faltan }
+  return { nombre, datos, filaTitulos, cols, textos, faltan }
 }
 
 /** La hoja con más títulos de los esperados (al menos MIN_TITULOS). */
@@ -240,11 +258,11 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
 
   const completa = (h: HojaReconocida | null, tipo: string, titulos: readonly string[], nombre: string): boolean => {
     if (!h) {
-      errores.push({ hoja: nombre, fila: 0, columna: '', mensaje: `No se encontró la hoja de ${tipo}: ninguna hoja tiene en la fila 1 los títulos ${lista(titulos)}.` })
+      errores.push({ hoja: nombre, fila: 0, columna: '', mensaje: `No se encontró la hoja de ${tipo}: ninguna hoja tiene, en sus primeras ${MAX_FILA_TITULOS} filas, los títulos ${lista(titulos)}.` })
       return false
     }
     if (h.faltan.length) {
-      errores.push({ hoja: h.nombre, fila: 1, columna: '', mensaje: `Faltan columnas en la fila 1: ${lista(h.faltan)}.` })
+      errores.push({ hoja: h.nombre, fila: h.filaTitulos + 1, columna: '', mensaje: `Faltan columnas en la fila de títulos: ${lista(h.faltan)}.` })
       return false
     }
     return true
@@ -257,8 +275,8 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
     type C = (typeof TITULOS_CAT)[number]
     const col = (n: C) => `${letraColumna(h.cols.get(n)!)} (${h.textos.get(n)})`
     const vistos = new Map<string, number>()
-    h.datos.slice(1).forEach((fila, i) => {
-      const nFila = i + 2
+    h.datos.slice(h.filaTitulos + 1).forEach((fila, i) => {
+      const nFila = h.filaTitulos + 2 + i // fila real de la planilla
       const v = (n: C) => fila[h.cols.get(n)!]
       if (TITULOS_CAT.every((n) => vacia(v(n)))) return
       const item: ItemCatalogo = {
@@ -300,8 +318,8 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
     type C = (typeof TITULOS_MOV)[number]
     const col = (n: C) => `${letraColumna(h.cols.get(n)!)} (${h.textos.get(n)})`
     const ops: Record<string, Operacion> = { compra: 'Compra', venta: 'Venta', dividendo: 'Dividendo' }
-    h.datos.slice(1).forEach((fila, i) => {
-      const nFila = i + 2
+    h.datos.slice(h.filaTitulos + 1).forEach((fila, i) => {
+      const nFila = h.filaTitulos + 2 + i // fila real de la planilla
       const v = (n: C) => fila[h.cols.get(n)!]
       const texto = (n: C) => celdaATexto(v(n))
       const opTexto = normalizar(texto('Operación'))

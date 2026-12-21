@@ -369,7 +369,7 @@ async function iniciar() {
   iniciarHoja()
   registrarServiceWorker($('aviso-version'), $<HTMLButtonElement>('btn-actualizar-version'))
   const pie = $('pie-app')
-  pie.textContent = `Compilada ${fechaHora(Date.parse(__FECHA_COMPILACION__))}. Las hojas se reconocen por sus títulos (fila 1). La app solo lee el archivo, nunca lo modifica.`
+  pie.textContent = `Compilada ${fechaHora(Date.parse(__FECHA_COMPILACION__))}. Las hojas se reconocen por sus títulos (en las primeras 10 filas). La app solo lee el archivo, nunca lo modifica.`
   versionServiceWorker().then((v) => {
     if (v) pie.textContent += ` Versión ${v}.`
   })

@@ -31,11 +31,12 @@ después una tanda por mes. Ver la sección 4 de la especificación.
 
 ## Planilla
 
-Las hojas se reconocen por sus títulos (fila 1), con cualquier nombre; el orden de
+Las hojas se reconocen por sus títulos (la fila de títulos se busca entre las 10
+primeras; lo de arriba se ignora), con cualquier nombre; el orden de
 columnas y filas no importa y las columnas desconocidas se ignoran. Detalle en la
 sección 3 de la especificación.
 
-| Hoja | Títulos (fila 1) |
+| Hoja | Títulos |
 |---|---|
 | Movimientos | Fecha, CCL, Ticker, Precio (por CEDEAR, en pesos), Cantidad, Comision (pesos), Operación (Compra / Venta / Dividendo), Dividendo USD |
 | Catálogo | Ticker (de EE.UU.), Name, Ratio ("700:1"), Industry, Location |
