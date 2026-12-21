@@ -44,6 +44,24 @@ export interface EstadoTiingo {
 
 export const ESTADO_INICIAL: EstadoTiingo = { registro: [], pausaHasta: 0, tanda: '', cola: [], sinDatos: {} }
 
+/**
+ * Estado guardado por cualquier versión de la app, completado con los
+ * valores iniciales en lo que falte (una versión nueva puede agregar
+ * campos). Nunca descarta lo guardado: la cola y el registro siguen iguales.
+ */
+export function completarEstado(g: Partial<EstadoTiingo> | null | undefined): EstadoTiingo {
+  if (!g || typeof g !== 'object') return ESTADO_INICIAL
+  return {
+    ...ESTADO_INICIAL,
+    ...g,
+    registro: Array.isArray(g.registro) ? g.registro : [],
+    pausaHasta: typeof g.pausaHasta === 'number' ? g.pausaHasta : 0,
+    tanda: typeof g.tanda === 'string' ? g.tanda : '',
+    cola: Array.isArray(g.cola) ? g.cola : [],
+    sinDatos: g.sinDatos && typeof g.sinDatos === 'object' ? g.sinDatos : {},
+  }
+}
+
 // ---------- Fechas ISO ----------
 
 const aDias = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DIA_MS

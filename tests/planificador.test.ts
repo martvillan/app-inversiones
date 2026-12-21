@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   anotarPedidos,
+  completarEstado,
   disponibles,
   encolar,
   ESTADO_INICIAL,
@@ -129,5 +130,25 @@ describe('historial guardado', () => {
     expect(h2.rangos).toEqual([{ desde: '2025-01-01', hasta: '2025-02-28' }])
     expect(cierreEn(h2, '2025-02-03')).toBe(105)
     expect(h2.dividendos).toEqual([['2025-02-03', 1.5]])
+  })
+
+  it('un estado guardado por una versión anterior (sin campos nuevos) se completa sin perder la cola ni el registro', () => {
+    const cob: Record<string, Cobertura[]> = {}
+    const ahora = Date.UTC(2026, 11, 21, 12)
+    const entrada = { tickers: TICKERS, primeraFecha: '2024-05-10', fechasOperacion: ['2024-05-10'], hoy: '2026-12-21', cobertura: cob }
+    const actual = simular(encolar(ESTADO_INICIAL, entrada), cob, ahora)
+    expect(actual.cola.length).toBeGreaterThan(0)
+    // Como lo habría guardado una versión que no tenía sinDatos ni tanda.
+    const { sinDatos: _s, tanda: _t, ...viejo } = actual
+    const e = completarEstado(viejo)
+    expect(e.cola).toEqual(actual.cola)
+    expect(e.registro).toEqual(actual.registro)
+    expect(e.sinDatos).toEqual({})
+    // Sin tanda guardada, se vuelve a encolar el mes; lo ya descargado no se repide.
+    const siguiente = encolar(e, { ...entrada, cobertura: cob })
+    const yaDescargados = new Set(Object.keys(cob))
+    expect(siguiente.cola.filter((p) => yaDescargados.has(p.ticker) && p.desde <= '2024-05-10')).toEqual([])
+    expect(() => siguientes(siguiente, ahora + HORA + 1)).not.toThrow()
+    expect(completarEstado(undefined)).toEqual(ESTADO_INICIAL)
   })
 })

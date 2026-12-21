@@ -16,6 +16,9 @@ Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Si al
 
 - Vite + TypeScript, compilado a `dist/`, Cloudflare Pages (como las otras apps).
 - Instalable, con service worker y aviso de versión nueva (como las otras apps).
+- **Actualizaciones sin pérdida de datos:** una versión nueva solo reemplaza los archivos de la app (el service worker borra únicamente sus copias anteriores de esos archivos). Lo guardado en el navegador se conserva: archivo elegido, copia de la planilla, precios, historial de Tiingo, cola de pedidos pendientes, CCL histórico y preferencias.
+  - IndexedDB nunca se borra al cambiar de versión: una versión nueva de la base solo agrega almacenes.
+  - El estado de Tiingo guardado por una versión anterior se completa con los valores iniciales en los campos que no tenía, sin perder la cola ni el registro de pedidos.
 - Navegadores: los de la familia Chrome (Vivaldi, Chrome, Edge) recuerdan el archivo; en los demás se elige el archivo cada vez (ya resuelto en la prueba técnica).
 - Celular primero; en pantallas de 900 px o más, dos columnas.
 
