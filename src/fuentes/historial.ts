@@ -4,7 +4,7 @@ import * as db from '../db'
 import {
   anotarPedidos,
   encolar,
-  ESTADO_INICIAL,
+  completarEstado,
   siguientes,
   UNA_HORA_MS,
   type Cobertura,
@@ -120,7 +120,7 @@ export function aplicarRespuestas(
 // ---------- Con IndexedDB ----------
 
 export async function estadoTiingo(): Promise<EstadoTiingo> {
-  return (await db.leer<EstadoTiingo>(CLAVE_ESTADO)) ?? ESTADO_INICIAL
+  return completarEstado(await db.leer<Partial<EstadoTiingo>>(CLAVE_ESTADO))
 }
 
 export async function historiales(): Promise<Map<string, HistorialTicker>> {

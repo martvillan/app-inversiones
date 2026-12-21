@@ -16,6 +16,9 @@ Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Si al
 
 - Vite + TypeScript, compilado a `dist/`, Cloudflare Pages (como las otras apps).
 - Instalable, con service worker y aviso de versión nueva (como las otras apps).
+- **Actualizaciones sin pérdida de datos:** una versión nueva solo reemplaza los archivos de la app (el service worker borra únicamente sus copias anteriores de esos archivos). Lo guardado en el navegador se conserva: archivo elegido, copia de la planilla, precios, historial de Tiingo, cola de pedidos pendientes, CCL histórico y preferencias.
+  - IndexedDB nunca se borra al cambiar de versión: una versión nueva de la base solo agrega almacenes.
+  - El estado de Tiingo guardado por una versión anterior se completa con los valores iniciales en los campos que no tenía, sin perder la cola ni el registro de pedidos.
 - Navegadores: los de la familia Chrome (Vivaldi, Chrome, Edge) recuerdan el archivo; en los demás se elige el archivo cada vez (ya resuelto en la prueba técnica).
 - Celular primero; en pantallas de 900 px o más, dos columnas.
 
@@ -43,6 +46,7 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
   - nombre, tamaño, fecha de modificación, bytes leídos, primeros y últimos bytes, SHA-256 y error;
   - marcas de fin de zip encontradas, cuál se puede usar y bytes sobrantes;
   - por cada entrada del zip: nombre interno, compresión, si usa descriptor de datos, tamaños comprimido y sin comprimir, posición, si entra en el archivo y resultado, con la primera que falla destacada.
+  - Va plegado, bajo un renglón «Diagnóstico» que se toca para abrirlo. Se abre solo únicamente si la lectura falló. Si se leyó con el lector de respaldo, el aviso naranja (por ejemplo, el de restos al final) queda a la vista y el diagnóstico, plegado.
 - Los errores dicen hoja, fila, columna (letra y título real) y motivo. Las filas con error no entran en los cálculos; el resto se muestra igual.
 
 ### 3.1 Catálogo

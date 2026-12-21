@@ -305,3 +305,63 @@ test('país no reconocido: aviso en la ventana del archivo y punto gris en la li
   await expect(page.locator('#mapa-lista .sin-pais i')).toHaveCSS('background-color', 'rgb(156, 156, 168)')
   expect(errores).toEqual([])
 })
+
+/** Lee de IndexedDB los tickers con historial y la cola de Tiingo. */
+const datosGuardados = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ historial: string[]; cola: string[] }>((ok, mal) => {
+        const r = indexedDB.open('app-inversiones')
+        r.onerror = () => mal(r.error)
+        r.onsuccess = () => {
+          const tx = r.result.transaction(['historial', 'kv'], 'readonly')
+          const h = tx.objectStore('historial').getAllKeys()
+          const t = tx.objectStore('kv').get('tiingo')
+          tx.oncomplete = () => {
+            r.result.close()
+            ok({
+              historial: (h.result as string[]).sort(),
+              cola: ((t.result?.cola ?? []) as { ticker: string; desde: string; hasta: string }[]).map((p) => `${p.ticker} ${p.desde} ${p.hasta}`),
+            })
+          }
+        }
+      }),
+  )
+
+test('una versión nueva de la app no pierde el historial de Tiingo ni la cola de pendientes', async ({ page, context }) => {
+  const { errores, contadores } = await preparar(page)
+  await cargarPlanilla(page)
+  await expect.poll(() => contadores.historial.length).toBe(45)
+  // Esperar a que el service worker controle la página (hace falta para que haya «versión nueva»).
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+  await expect(page.locator('#v-cartera')).toBeVisible()
+  const antes = await datosGuardados(page)
+  expect(antes.historial.length).toBeGreaterThan(0)
+  expect(antes.cola.length).toBeGreaterThan(0)
+  const pie = await page.locator('#pie-app').innerText()
+  expect(pie).toMatch(/Versión \w+\./)
+
+  // Se publica una versión nueva: el aviso aparece y se toca «Actualizar».
+  await context.addCookies([{ name: 'version-nueva', value: '1', url: 'http://localhost:4173' }])
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.update())
+  await expect(page.locator('#aviso-version')).toBeVisible({ timeout: 10_000 })
+  await Promise.all([page.waitForEvent('load'), page.click('#btn-actualizar-version')])
+  await expect(page.locator('#pie-app')).toContainText('-nueva.', { timeout: 10_000 })
+  await expect(page.locator('#v-cartera')).toBeVisible()
+
+  // Mismo historial y misma cola; no se volvió a pedir nada.
+  expect(await datosGuardados(page)).toEqual(antes)
+  expect(contadores.historial.length).toBe(45)
+  await page.click('#btn-archivo')
+  await expect(page.locator('#historial-estado')).toContainText(`Pendientes: ${antes.cola.length} pedidos`)
+  await page.click('#sheet [data-cerrar]:visible')
+
+  // Una hora después sigue con los pendientes, sin repetir lo ya descargado.
+  await page.clock.setFixedTime(new Date(HOY.getTime() + 61 * 60_000))
+  await page.reload()
+  await expect.poll(() => contadores.historial.length).toBeGreaterThan(45)
+  await expect.poll(() => new Set(contadores.historial).size).toBe(contadores.historial.length)
+  expect(errores).toEqual([])
+})

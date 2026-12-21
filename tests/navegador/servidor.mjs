@@ -20,6 +20,12 @@ createServer((req, res) => {
     res.writeHead(404)
     return res.end()
   }
+  let cuerpo = readFileSync(archivo)
+  // Prueba de actualización: con la cookie version-nueva=1 (la pone solo esa
+  // prueba), sw.js se entrega con otra versión, como si se hubiera publicado
+  // una versión nueva de la app.
+  if (ruta === '/sw.js' && /(?:^|;\s*)version-nueva=1/.test(req.headers.cookie ?? ''))
+    cuerpo = Buffer.from(String(cuerpo).replace(/const VERSION = "([^"]*)"/, 'const VERSION = "$1-nueva"'))
   res.writeHead(200, { 'Content-Type': tipos[extname(archivo)] ?? 'application/octet-stream', 'Content-Security-Policy': csp })
-  res.end(readFileSync(archivo))
+  res.end(cuerpo)
 }).listen(4173)
