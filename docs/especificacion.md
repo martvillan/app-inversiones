@@ -1,0 +1,154 @@
+# CEDEARs · Especificación
+
+App personal para seguir una cartera de CEDEARs. Reemplaza la planilla de Google Sheets. Solo CEDEARs.
+
+Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Si algo de este documento y el prototipo no coinciden, manda este documento.
+
+## 1. Principios
+
+- **Solo lectura.** La app lee una planilla `.xlsx` que edita el usuario y nunca escribe en ella.
+- **Privacidad.** Repo privado. Sin analíticas, sin cuentas de usuario, sin servidor propio de datos. Las operaciones del usuario no salen del dispositivo. A los servicios externos solo se les piden precios por ticker, nunca cantidades ni montos.
+- **Claves.** `FINNHUB_KEY` y `TIINGO_KEY` viven como secretos de Cloudflare Pages (Production y Preview). Nunca en el código, el repo, el navegador ni el chat.
+- **Sin dependencias externas en tiempo de ejecución** aparte de las fuentes de la sección 4. Librerías instaladas con npm e incluidas en el build. Nada desde CDN.
+- **Textos.** Es una app, no un tutorial: solo etiquetas y datos, sin explicaciones en pantalla. Porcentajes sin espacio antes del signo (`2,3%`). Números con formato argentino (`1.234,56`).
+
+## 2. Plataforma
+
+- Vite + TypeScript, compilado a `dist/`, Cloudflare Pages (como las otras apps).
+- Instalable, con service worker y aviso de versión nueva (como las otras apps).
+- Navegadores: los de la familia Chrome (Vivaldi, Chrome, Edge) recuerdan el archivo; en los demás se elige el archivo cada vez (ya resuelto en la prueba técnica).
+- Celular primero; en pantallas de 900 px o más, dos columnas.
+
+## 3. Planilla
+
+Un archivo `.xlsx` con dos hojas. Lectura, permisos, copia guardada, diagnóstico y validaciones: se mantiene lo que ya funciona en la prueba técnica.
+
+### 3.1 Catálogo
+
+| Columna | Contenido |
+|---|---|
+| Ticker | El de EE.UU. Une las dos hojas. |
+| Empresa | Nombre. |
+| Sector | Texto libre. |
+| País | Texto libre. Los ETF llevan su propio país (por ejemplo, Brasil para un ETF de Brasil). |
+| Ratio | Número: CEDEARs por acción. Siempre el vigente. |
+
+### 3.2 Movimientos
+
+| Columna | Contenido |
+|---|---|
+| Fecha | Día/mes/año. |
+| Operación | Compra, Venta o Dividendo. |
+| Ticker | Debe existir en el Catálogo. |
+| Cantidad | CEDEARs. |
+| Monto ARS | Sin comisión. |
+| Comisión ARS | En pesos. |
+| CCL | El de ese día. |
+| Monto USD | Dividendos (siempre se cobran en dólares). |
+
+- **Cambio de ratio:** se carga como Compra con Monto y Comisión en 0 y la cantidad de CEDEARs recibidos. El usuario actualiza el ratio en el Catálogo.
+- **Dividendos:** se cobran siempre en dólares. La fila Dividendo usa solo Fecha, Ticker y Monto USD; Cantidad, Monto ARS, Comisión ARS y CCL quedan vacíos. No hay columna Moneda (si la planilla la tiene, se ignora).
+- Validaciones: las de la prueba técnica (Compra y Venta con cantidad y CCL mayores que 0; monto y comisión pueden ser 0; Dividendo con Monto USD mayor que 0; tickers existentes; ratio mayor que 0 y sin repetir).
+
+## 4. Fuentes de datos
+
+Todas las consultas con clave pasan por la Pages Function del proyecto (solo desde el propio sitio, con caché). Si una fuente falla, la app muestra los últimos datos guardados con su fecha.
+
+| Dato | Fuente | Respaldo |
+|---|---|---|
+| CCL de hoy | DolarApi, contado con liqui, venta | Mediana del CCL de data912 |
+| CCL de fechas pasadas | ArgentinaDatos, contado con liqui, venta (toda la historia en un pedido, sin clave) | Interpolación entre los CCL de los movimientos y el de hoy |
+| Precio de hoy (u$s) | Finnhub `/quote` | data912 `/live/usa_stocks` |
+| Cierres diarios pasados (u$s) | Tiingo, precios diarios | — |
+| Dividendos de SPY | Tiingo, campo de dividendo en efectivo de los precios diarios | — |
+
+- **Historial (Tiingo):** se guarda en IndexedDB. Un pedido por ticker. Respetar los límites del plan gratis (50 pedidos por hora, 1.000 por día); la app se pone un tope propio más bajo (45 por hora, 900 por día) y, si Tiingo responde 429, espera a la hora siguiente.
+  - **Primera descarga:** cierres de todos los tickers (Catálogo, SPY y relleno) desde la primera operación hasta el último cierre de mes. Se completa de a poco cada vez que se abre la app, respetando el límite por hora; mientras tanto se muestra lo que ya haya.
+  - **Sin actualización diaria.** Una vez por mes, después de cada cierre de mes, se piden los cierres que falten de todos los tickers (Catálogo, SPY y relleno), en una sola tanda.
+  - **Operación con fecha nueva:** solo se pide SPY (su cierre de ese día y sus dividendos). El precio del papel no hace falta: el costo sale de la planilla.
+  - **Ticker nuevo en el Catálogo:** su historial completo se pide en la próxima tanda mensual, junto con todos los demás (nunca suelto, para no delatarlo). Hasta entonces, sus cierres pasados quedan «Sin datos».
+  - Los tickers se piden en orden aleatorio, mezclados con los de relleno.
+- **Qué tickers se piden:** todos los del Catálogo (incluidos los ya vendidos), SPY y una lista fija de unas 50 acciones y ETF populares de EE.UU. que funcionen como relleno, para que las fuentes no puedan deducir la cartera. Los de relleno no se muestran en ningún lado.
+- **CCL de fechas pasadas (ArgentinaDatos):** se pide como máximo una vez por día, cuando faltan fechas. Solo se piden fechas: nada de la cartera.
+- **Precio de un día sin mercado:** se usa el último cierre anterior.
+
+## 5. Cálculos
+
+Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
+
+### 5.1 Por papel
+
+- **Costo de una compra** = (Monto ARS + Comisión ARS) ÷ CCL.
+- **Costo de lo que se tiene:** suma de compras; una venta descuenta la parte proporcional (costo promedio).
+- **Resultado de una venta** = (Monto ARS − Comisión ARS) ÷ CCL − costo proporcional. Va al resultado de la cartera, no al del papel.
+- **Acciones** = CEDEARs ÷ ratio.
+- **Valor** = acciones × precio de hoy.
+- **Precio del CEDEAR (ARS)** = precio de hoy ÷ ratio × CCL de hoy.
+- **Precio promedio (u$s por acción)** = costo ÷ acciones.
+- **Resultado del papel** = valor − costo (+ dividendos del papel, si la tilde «Con dividendos» está marcada). El % es sobre el costo.
+- **Rendimiento por dividendos** = dividendos de los últimos 12 meses ÷ costo.
+- **Ratio en fechas pasadas:** cuando hay un cambio de ratio (compra con monto 0), el ratio anterior = ratio actual × cantidad antes ÷ cantidad después. Se usa para valuar fechas anteriores al cambio.
+
+### 5.2 Cartera
+
+- **Resultado** = resultado de los papeles actuales + resultado de las ventas (+ dividendos, si la tilde está marcada). El % es sobre el total comprado.
+- La tilde «Con dividendos» es una sola para toda la app y cambia todos los resultados.
+
+### 5.3 Contra SPY
+
+- **SPY equivalentes de una compra** = Monto ARS ÷ CCL ÷ cierre de SPY ese día. Las compras por cambio de ratio suman 0.
+- **Venta:** se vende la misma proporción de SPY equivalentes, al cierre de SPY de ese día, descontando el mismo % de comisión de la venta real.
+- **Dividendos de SPY** = SPY equivalentes en tenencia × dividendo por acción, en cada fecha de pago. Cuentan solo si la tilde está marcada.
+- **Resultado SPY:** misma fórmula que la cartera.
+
+### 5.4 Por período (mes o año)
+
+- **Resultado** = valor al cierre − valor al cierre anterior − compras del período + ventas del período (+ dividendos del período, si la tilde está marcada).
+- **%** = resultado ÷ (valor al cierre anterior + compras del período).
+- Igual para SPY.
+
+### 5.5 Pesos
+
+- Valores de hoy: CCL de hoy. Valores de una fecha pasada: CCL de esa fecha (ArgentinaDatos; si no hay dato de ese día, el último anterior; si la fuente falla, la interpolación de la sección 4).
+
+## 6. Pantallas
+
+Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pestañas.
+
+### 6.1 Cartera
+
+- **Panel:** valor de la cartera; tilde «Con dividendos»; Resultado (monto y %); debajo, Cartera y Ventas (tocar Ventas abre la lista de ventas con su resultado); Dividendos solo con la tilde marcada.
+- **Papeles:** solo los actuales. Orden: A-Z, Tamaño, Resultado. Cada fila: ticker, empresa, `x,x% cartera`, valor, resultado y %.
+- **Detalle de un papel** (ventana que sube desde abajo), en secciones, un dato por renglón:
+  - Posición: CEDEARs, Acciones, Valor.
+  - Precios: Precio promedio (u$s), Precio actual (u$s), Precio del CEDEAR ($), Ratio.
+  - Resultado y dividendos: Resultado, Dividendos cobrados, Rendimiento por dividendos.
+  - Contra SPY: el papel, SPY, Diferencia y gráfico de líneas (papel, SPY e invertido).
+  - Movimientos.
+
+### 6.2 Análisis
+
+- **Filtros** en un panel que se abre y se cierra; cerrado muestra un resumen. Período (Todo, Este año, 12 meses, 6 meses), Papeles (Todos, Actuales, Vendidos), y Sector, País y Papel con selección múltiple. La tilde «Con dividendos» también está acá. Los filtros afectan todo lo de la pestaña.
+- **Contra SPY:** tu cartera y SPY (monto y %) y Diferencia, para el período y los filtros elegidos.
+- **Evolución:** líneas mensuales de tu cartera, SPY e invertido. Tocando el gráfico se ven los valores de cada fecha.
+- **Resultado por período:** tabla mensual o anual con valor al cierre, resultado, % y % de SPY.
+- **Tortas** por sector y por papel (por papel: los 9 más grandes y «Otros»).
+- **Mapa** por país con color según el peso, y lista con los %.
+
+### 6.3 Dividendos
+
+- Selector: Todos los años o un año.
+- **Acumulado por papel:** barras verticales de mayor a menor, un ticker por barra (texto inclinado). Tocando una barra se ve la empresa y el monto.
+- **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año.
+- **Tabla por papel:** total, últimos 12 meses y rendimiento.
+
+## 7. Diseño
+
+- Mismo lenguaje visual que las otras apps: tema oscuro, acento violeta, verde para ganancia y rojo para pérdida.
+- Botones y zonas táctiles de al menos 44 px; números alineados; mismas etiquetas en toda la app.
+- Gráficos dibujados en SVG dentro de la app. Mapa con una librería libre instalada con npm (el prototipo usa el mapa mundial de jsvectormap, licencia MIT).
+- Cuando no hay datos: «Sin datos».
+
+## 8. Pendiente
+
+- Uso en la PC del trabajo: sin definir. Por ahora, celular.
