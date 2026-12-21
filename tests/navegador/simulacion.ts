@@ -10,11 +10,13 @@ const fechaAR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.s
 /**
  * Planilla .xlsx armada con el catálogo y los movimientos del prototipo, en
  * el formato real: Precio por CEDEAR, Comision como fórmula, Ratio «N:1»
- * (uno guardado como duración, como hace Google Sheets) y filas arrastradas
+ * (uno guardado como duración, como hace Google Sheets), títulos en la fila 3
+ * con texto arriba y filas arrastradas
  * con «Compra» al final.
  */
 export function planillaPrototipo(): Uint8Array {
-  const mov: Valor[][] = [[...TITULOS_MOV]]
+  // Títulos en la fila 3, con texto arriba (como la planilla real).
+  const mov: Valor[][] = [['Mis inversiones (datos inventados)'], ['', '', 'nota de prueba'], [...TITULOS_MOV]]
   for (const m of P.MOV) {
     const r = mov.length + 1
     if (m.op === 'D') mov.push([fechaAR(m.date), '', m.t, '', '', '', 'Dividendo', String(m.usd)])

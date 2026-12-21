@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { horasDeDate, letraColumna, parsearFecha, parsearNumero, parsearRatio, procesarPlanilla, type Hoja } from '../src/planilla'
 import { movimientosValidos } from '../src/modelo'
-import { planillaDe, TITULOS_CAT, TITULOS_MOV } from './generar'
+import { planillaDe, TITULOS_CAT, TITULOS_MOV, type Valor } from './generar'
 import { recorrer, type Fuentes, type Mov } from '../src/calculo/historia'
 import { cambiosDeRatio, esCambioDeRatio, ratioEn } from '../src/calculo/ratios'
 import { leerHojas } from '../src/xlsx'
@@ -177,7 +177,7 @@ describe('formato real de la planilla', () => {
   it('avisa si faltan hojas o columnas, con el nombre real de la hoja', () => {
     const d = procesarPlanilla(new Map<string, Hoja>([['Hoja 1', [['Fecha', 'Ticker', 'Cantidad', 'Precio']]]]))
     const msj = d.errores.map((e) => `${e.hoja}|${e.mensaje}`)
-    expect(msj.some((m) => m.startsWith('Hoja 1|Faltan columnas en la fila 1: CCL, Comision, Operación, Dividendo USD'))).toBe(true)
+    expect(msj.some((m) => m.startsWith('Hoja 1|Faltan columnas en la fila de títulos: CCL, Comision, Operación, Dividendo USD'))).toBe(true)
     expect(msj.some((m) => /No se encontró la hoja de catálogo/.test(m))).toBe(true)
   })
 })
@@ -196,6 +196,47 @@ it('leída del .xlsx: Comision por fórmula y Ratio guardado como duración', as
   expect(d.catalogo.map((c) => c.ratio)).toEqual([700, 1440])
   expect(d.movimientos).toHaveLength(1)
   expect(d.movimientos[0]).toMatchObject({ fecha: '2026-03-05', comisionARS: 20, montoARS: 4000 })
+})
+
+describe('fila de títulos dentro de las primeras 10 filas', () => {
+  const arriba: Hoja = [
+    ['Mis inversiones', null, 'Ticker'], // una celda "Ticker" suelta no alcanza
+    [null, 'Actualizado a mano', null, null, 'Notas'],
+  ]
+  const datos: Hoja = [
+    ['05/03/2026', 1200, 'KO', 400, 10, 20, 'Compra', null],
+    [null, null, null, null, null, 0, 'Compra', null], // arrastrada
+    ['31/02/2026', 1200, 'KO', 400, 10, 0, 'Compra', null], // fila 6: fecha inválida
+  ]
+
+  it('títulos en la fila 3 con algo escrito en las filas 1 y 2: se ignora lo de arriba y las filas son las reales', () => {
+    const d = procesarPlanilla(new Map<string, Hoja>([['Catálogo', cat], ['Hoja 1', [...arriba, enc(MOV), ...datos]]]))
+    expect(d.movimientos.map((m) => m.fila)).toEqual([4, 6])
+    expect(d.movimientos[0]).toMatchObject({ fecha: '2026-03-05', ticker: 'KO', cantidad: 10, conError: false })
+    expect(d.errores.map((e) => `${e.hoja}|${e.fila}|${e.columna}`)).toEqual(['Hoja 1|6|A (Fecha)'])
+  })
+
+  it('faltan columnas: el error dice la fila real de los títulos', () => {
+    const d = procesarPlanilla(new Map<string, Hoja>([['Catálogo', cat], ['Hoja 1', [...arriba, ['Fecha', 'Ticker', 'Cantidad', 'Precio']]]]))
+    expect(d.errores.map((e) => `${e.hoja}|${e.fila}|${e.mensaje}`)).toEqual(['Hoja 1|3|Faltan columnas en la fila de títulos: CCL, Comision, Operación, Dividendo USD.'])
+  })
+
+  it('títulos en la fila 11: no se encuentran', () => {
+    const vacias: Hoja = Array.from({ length: 10 }, () => [null])
+    const d = procesarPlanilla(new Map<string, Hoja>([['Catálogo', cat], ['Hoja 1', [...vacias, enc(MOV), ...datos]]]))
+    expect(d.errores.map((e) => e.mensaje)).toEqual([
+      'No se encontró la hoja de movimientos: ninguna hoja tiene, en sus primeras 10 filas, los títulos Fecha, CCL, Ticker, Precio, Cantidad, Comision, Operación, Dividendo USD.',
+    ])
+  })
+
+  it('leída de un .xlsx: títulos en la fila 3, con texto arriba o con las filas 1 y 2 sin celdas', async () => {
+    for (const encima of [arriba, [[], []]] as Valor[][][]) {
+      const xlsx = planillaDe([...encima, TITULOS_MOV, ...(datos as Valor[][])], [TITULOS_CAT, ['KO', 'Coca-Cola', '5:1', 'Consumo', 'EE.UU.']])
+      const d = procesarPlanilla((await leerHojas(xlsx)).hojas)
+      expect(d.movimientos.map((m) => m.fila)).toEqual([4, 6])
+      expect(d.errores.map((e) => `${e.hoja}|${e.fila}|${e.columna}`)).toEqual(['Hoja 1|6|A (Fecha)'])
+    }
+  })
 })
 
 describe('el orden de las filas no importa', () => {
@@ -267,20 +308,20 @@ describe('planillas de ejemplo', () => {
     const d = procesarPlanilla((await leerHojas(bytes('ejemplo/cartera-ejemplo-con-errores.xlsx'))).hojas)
     const e = d.errores.map((x) => `${x.hoja}|${x.fila}|${x.columna}`)
     expect(e).toEqual([
-      'Hoja 1|10|A (Fecha)',
-      'Hoja 1|11|C (Ticker)',
-      'Hoja 1|12|D (Precio)',
-      'Hoja 1|12|B (CCL)',
-      'Hoja 1|13|H (Dividendo USD)',
+      'Hoja 1|12|A (Fecha)',
+      'Hoja 1|13|C (Ticker)',
       'Hoja 1|14|D (Precio)',
-      'Hoja 1|14|F (Comision)', // la fórmula da negativa con Precio negativo
-      'Hoja 1|15|G (Operación)',
-      'Hoja 1|16|G (Operación)',
+      'Hoja 1|14|B (CCL)',
+      'Hoja 1|15|H (Dividendo USD)',
+      'Hoja 1|16|D (Precio)',
+      'Hoja 1|16|F (Comision)', // la fórmula da negativa con Precio negativo
+      'Hoja 1|17|G (Operación)',
+      'Hoja 1|18|G (Operación)',
       'Tickers|7|A (Ticker)',
       'Tickers|8|B (Ratio)',
       'Tickers|9|B (Ratio)',
     ])
-    expect(d.movimientos.find((m) => m.fila === 17)).toMatchObject({ fecha: '2026-08-05', operacion: 'Compra', ticker: 'KO', precio: 1234.56, ccl: 1250.5, conError: false })
+    expect(d.movimientos.find((m) => m.fila === 19)).toMatchObject({ fecha: '2026-08-05', operacion: 'Compra', ticker: 'KO', precio: 1234.56, ccl: 1250.5, conError: false })
     expect(d.catalogo).toHaveLength(8)
   })
 })

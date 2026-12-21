@@ -23,7 +23,11 @@ Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Si al
 
 Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia (la app se adapta a ella). Lectura, permisos, copia guardada y diagnóstico: se mantiene lo que ya funciona en la prueba técnica.
 
-- **Cada hoja se reconoce por sus títulos (fila 1), no por su nombre.** Para movimientos y para catálogo se elige la hoja que tiene más títulos de los esperados (al menos 3).
+- **Cada hoja se reconoce por sus títulos, no por su nombre.**
+  - La fila de títulos no tiene que ser la 1: es la que más títulos reconocidos tiene entre las primeras 10 filas de la hoja (si dos empatan, la de más arriba).
+  - Los datos empiezan en la fila siguiente. Lo que haya arriba de los títulos se ignora.
+  - Para movimientos y para catálogo se elige la hoja que tiene más títulos de los esperados (al menos 3).
+  - Los errores muestran siempre el número de fila real de la planilla.
 - Los títulos se comparan sin tildes, sin distinguir mayúsculas y con espacios simples ("Operacion", "OPERACIÓN" y "Operación" valen igual).
 - El orden de las columnas no importa. Las columnas desconocidas se ignoran.
 - Si falta un título, se informa con el nombre real de la hoja. Si ninguna hoja tiene los títulos, se informa cuáles se buscaron.

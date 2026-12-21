@@ -6,6 +6,7 @@
 #   Google Sheets; openpyxl no lo guarda, así que se agrega en el XML);
 # - filas arrastradas con "Compra" y fórmulas, sin Ticker ni Cantidad;
 # - fechas reales y como texto; filas fuera de orden;
+# - en los movimientos, los títulos están en la fila 3 (arriba hay texto);
 # - Ratio como texto "20:1", como duración [h]:mm:ss y como número.
 # Uso: python3 scripts/ejemplo.py   (requiere openpyxl)
 import re
@@ -61,10 +62,13 @@ def libro(mov, cat, nombre, sin_columna=None):
             if isinstance(c.value, timedelta):
                 c.number_format = '[h]:mm:ss'
     ws = wb.create_sheet('Hoja 1')
+    # Arriba de los títulos hay texto: la app lo ignora (títulos en la fila 3).
+    ws.append(['Mis inversiones (datos inventados)'])
+    ws.append(['Nota: comisión 0,5 %', None, None, None, None, None, None, None, 'actualizado a mano'])
     ws.append(MOV)
     valores = {}  # celda de fórmula -> valor calculado
     filas = [list(f) for f in mov] + [[None, None, None, None, None, 'Compra', None, None]] * ARRASTRADAS
-    for i, (fecha, ccl, ticker, precio, cant, op, div, nota) in enumerate(filas, start=2):
+    for i, (fecha, ccl, ticker, precio, cant, op, div, nota) in enumerate(filas, start=4):
         # Comision: fórmula en todas las filas, como en la planilla real.
         ws.append([fecha, ccl, ticker, precio, cant, f'=IF(D{i}="",0,ROUND(D{i}*E{i}*{TASA},2))', op, div, nota])
         valores[f'F{i}'] = comision(precio, cant) if isinstance(precio, (int, float)) else 0
