@@ -115,7 +115,16 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
   - **Primera descarga:** cierres de todos los tickers (Movimientos, SPY y relleno) desde la primera operación hasta el último cierre de mes. Se completa de a poco cada vez que se abre la app, respetando el límite por hora; mientras tanto se muestra lo que ya haya.
   - **Sin actualización diaria.** Una vez por mes, después de cada cierre de mes, se piden los cierres que falten de todos los tickers (Movimientos, SPY y relleno), en una sola tanda.
   - **Operación con fecha nueva:** solo se pide SPY (su cierre de ese día y sus dividendos). El precio del papel no hace falta: el costo sale de la planilla.
-  - **Ticker nuevo en Movimientos (o en el relleno):** su historial completo se pide en la próxima tanda mensual, junto con todos los demás (nunca suelto, para no delatarlo). Hasta entonces, sus cierres pasados quedan «Sin datos».
+  - **La cola se alinea con la lista actual en cada vuelta:**
+    - se sacan los pedidos de tickers que ya no están (otro archivo, una versión anterior que pedía el catálogo entero, relleno cambiado);
+    - se agrega lo que falte para que cada ticker tenga cierres desde la operación más vieja hasta el cierre de la tanda (un papel nuevo, una operación más vieja cargada después).
+  - **Un papel propio nunca se pide solo:** fuera de la tanda mensual, si se agregan papeles de Movimientos, se suman pedidos de relleno hasta que haya al menos tantos como propios (mínimo 5). Primero, relleno al que también le falte historial; si no alcanza, relleno ya descargado vuelto a pedir con un rango corto (el último mes). Todo en orden aleatorio.
+  - **Diagnóstico en la sección Historial** (ventana del archivo, sin montos):
+    - «Cierres hasta …: X de N papeles»: cuenta solo los papeles con el rango completo y al menos un cierre;
+    - pendientes, con cuántos son de tus papeles;
+    - último envío: pedidos, con datos, vacíos (respuesta sin cierres) y con error, en total y de tus papeles;
+    - papeles que Tiingo devolvió sin cierres;
+    - último error de Tiingo, con fecha y hora.
   - Los tickers se piden en orden aleatorio, mezclados con los de relleno.
 - **Qué tickers se piden:** los papeles que aparecen en Movimientos (incluidos los ya vendidos y los que solo tienen dividendos), SPY y el relleno. El resto del Catálogo (por ejemplo, bonos o acciones argentinas que nunca se operaron) no se consulta.
 - **Relleno**, para que las fuentes no puedan deducir la cartera; no se muestra en Cartera, Análisis ni Dividendos:

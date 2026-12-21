@@ -2,8 +2,11 @@
 // - Primera descarga: todos (Movimientos, SPY y relleno) desde la primera
 //   operación hasta el último cierre de mes, de a poco y en orden aleatorio.
 // - Sin actualización diaria: una tanda por mes, después de cada cierre de
-//   mes, con lo que falte de todos. Un ticker nuevo de Movimientos entra en la
-//   tanda siguiente, nunca suelto.
+//   mes, con lo que falte de todos.
+// - En cada vuelta la cola se alinea con la lista actual: se sacan los
+//   pedidos de tickers que ya no están y se agrega lo que falte (un papel
+//   nuevo, una operación más vieja). Un papel propio nunca va solo: se suma
+//   relleno hasta que haya al menos tantos como propios (mínimo 5).
 // - Operación con fecha no cubierta: solo SPY.
 // - Presupuesto propio: 45 por hora y 900 por día. Ante un 429, una hora de pausa.
 // Las funciones de este módulo son puras; el ejecutor está en historial.ts.
@@ -40,9 +43,25 @@ export interface EstadoTiingo {
   cola: Pedido[]
   /** Tickers que Tiingo no tiene, con el motivo. */
   sinDatos: Record<string, string>
+  /** Resumen del último envío a /api/historial (sin montos). */
+  ultimoEnvio: ResumenEnvio | null
+  /** Último error de Tiingo o de /api/historial. */
+  ultimoError: { momento: number; texto: string } | null
 }
 
-export const ESTADO_INICIAL: EstadoTiingo = { registro: [], pausaHasta: 0, tanda: '', cola: [], sinDatos: {} }
+export interface ConteoEnvio {
+  pedidos: number
+  conDatos: number
+  vacios: number
+  conError: number
+}
+export interface ResumenEnvio extends ConteoEnvio {
+  momento: number
+  /** Los mismos números, solo de los papeles propios (Movimientos). */
+  propios: ConteoEnvio
+}
+
+export const ESTADO_INICIAL: EstadoTiingo = { registro: [], pausaHasta: 0, tanda: '', cola: [], sinDatos: {}, ultimoEnvio: null, ultimoError: null }
 
 /**
  * Estado guardado por cualquier versión de la app, completado con los
@@ -59,6 +78,8 @@ export function completarEstado(g: Partial<EstadoTiingo> | null | undefined): Es
     tanda: typeof g.tanda === 'string' ? g.tanda : '',
     cola: Array.isArray(g.cola) ? g.cola : [],
     sinDatos: g.sinDatos && typeof g.sinDatos === 'object' ? g.sinDatos : {},
+    ultimoEnvio: g.ultimoEnvio && typeof g.ultimoEnvio === 'object' ? g.ultimoEnvio : null,
+    ultimoError: g.ultimoError && typeof g.ultimoError === 'object' ? g.ultimoError : null,
   }
 }
 
@@ -99,7 +120,9 @@ export function proximoLugar(e: EstadoTiingo, ahora: number): number | null {
 export interface Entrada {
   /** Movimientos ∪ SPY ∪ relleno. */
   tickers: string[]
-  /** Fecha de la primera operación (null si no hay movimientos). */
+  /** Los de relleno (incluidos en tickers): cubren a los propios cuando se piden fuera de la tanda mensual. */
+  relleno?: string[]
+  /** Fecha de la operación más vieja (null si no hay movimientos). */
   primeraFecha: string | null
   /** Fechas de compras y ventas. */
   fechasOperacion: string[]
@@ -113,36 +136,66 @@ function cubre(rangos: Cobertura[], fecha: string): boolean {
   return rangos.some((r) => r.desde <= fecha && fecha <= r.hasta)
 }
 
+/** Mínimo de pedidos de relleno que acompañan a papeles propios pedidos fuera de la tanda mensual. */
+export const MIN_RELLENO = 5
+
 /**
- * Agrega a la cola la tanda mensual (o la primera descarga) y los pedidos
- * de SPY por operaciones nuevas. Devuelve un estado nuevo.
+ * Lo que le falta a un ticker para tener cierres desde la operación más vieja
+ * (menos el margen) hasta `cierre`, según los rangos guardados o en la cola.
+ */
+export function faltante(ticker: string, rangos: Cobertura[], primeraFecha: string, cierre: string): Pedido | null {
+  // El rango que arranca en la primera operación o antes y llega más lejos.
+  const c = rangos.filter((r) => r.desde <= primeraFecha).sort((a, b) => (a.hasta < b.hasta ? 1 : -1))[0]
+  if (!c) return { ticker, desde: sumarDias(primeraFecha, -MARGEN_DIAS), hasta: cierre }
+  if (c.hasta < cierre) return { ticker, desde: sumarDias(c.hasta, 1), hasta: cierre }
+  return null
+}
+
+/**
+ * Alinea la cola con la lista actual y agrega la tanda mensual (o la primera
+ * descarga), lo que falte fuera de la tanda (con relleno de cobertura) y los
+ * pedidos de SPY por operaciones nuevas. Devuelve un estado nuevo.
  */
 export function encolar(e: EstadoTiingo, en: Entrada): EstadoTiingo {
   if (!en.primeraFecha) return e
+  const primera = en.primeraFecha
+  const lista = new Set(en.tickers)
+  const relleno = new Set((en.relleno ?? []).filter((t) => lista.has(t)))
+  // Pedidos de tickers que ya no están en la lista (otro archivo, una
+  // versión anterior que pedía el catálogo entero, relleno cambiado).
+  let cola = e.cola.filter((p) => lista.has(p.ticker))
   const cierre = finMesAnterior(en.hoy)
-  let cola = [...e.cola]
   let tanda = e.tanda
 
-  // Tanda mensual (la primera vez es la descarga completa).
-  if (cierre >= en.primeraFecha && tanda < cierre) {
+  if (cierre >= primera) {
+    const mensual = tanda < cierre
+    const hasta = mensual ? cierre : tanda
     const nuevos: Pedido[] = []
     for (const t of en.tickers) {
       if (e.sinDatos[t]) continue
-      // El rango guardado que arranca en la primera operación o antes.
-      const c = (en.cobertura[t] ?? [])
-        .filter((r) => r.desde <= en.primeraFecha!)
-        .sort((a, b) => (a.hasta < b.hasta ? 1 : -1))[0]
-      if (!c) {
-        // Sin historial, o la primera operación es anterior a lo guardado.
-        nuevos.push({ ticker: t, desde: sumarDias(en.primeraFecha, -MARGEN_DIAS), hasta: cierre })
-      } else if (c.hasta < cierre) {
-        nuevos.push({ ticker: t, desde: sumarDias(c.hasta, 1), hasta: cierre })
+      // Fuera de la tanda mensual, lo que ya está en la cola cuenta como pedido.
+      const rangos = mensual ? (en.cobertura[t] ?? []) : [...(en.cobertura[t] ?? []), ...cola.filter((p) => p.ticker === t)]
+      const f = faltante(t, rangos, primera, hasta)
+      if (f) nuevos.push(f)
+    }
+    if (!mensual) {
+      // Un papel propio nunca va solo: relleno hasta igualarlos (mínimo 5).
+      const propios = nuevos.filter((p) => !relleno.has(p.ticker) && p.ticker !== 'SPY').length
+      const conRelleno = nuevos.filter((p) => relleno.has(p.ticker)).length
+      let faltan = propios ? Math.max(MIN_RELLENO, propios) - conRelleno : 0
+      if (faltan > 0) {
+        const ocupados = new Set([...nuevos, ...cola].map((p) => p.ticker))
+        const desde = `${hasta.slice(0, 7)}-01`
+        for (const t of mezclar([...relleno].filter((t) => !ocupados.has(t) && !e.sinDatos[t]), en.azar)) {
+          if (faltan-- <= 0) break
+          nuevos.push({ ticker: t, desde, hasta })
+        }
       }
     }
-    // La tanda reemplaza lo que quedaba pendiente de estos tickers.
-    const enTanda = new Set(nuevos.map((p) => p.ticker))
-    cola = [...cola.filter((p) => !enTanda.has(p.ticker)), ...mezclar(nuevos, en.azar)]
-    tanda = cierre
+    // Lo nuevo reemplaza lo que quedaba pendiente de esos tickers.
+    const enNuevos = new Set(nuevos.map((p) => p.ticker))
+    cola = [...cola.filter((p) => !enNuevos.has(p.ticker)), ...mezclar(nuevos, en.azar)]
+    tanda = hasta
   }
 
   // Operaciones con fecha no cubierta: solo SPY.

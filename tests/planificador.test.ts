@@ -5,6 +5,7 @@ import {
   disponibles,
   encolar,
   ESTADO_INICIAL,
+  MIN_RELLENO,
   finMesAnterior,
   proximoLugar,
   resumen,
@@ -12,8 +13,8 @@ import {
   type Cobertura,
   type EstadoTiingo,
 } from '../src/fuentes/planificador'
-import { aplicarRespuestas, cierreEn, sumarResultado, unirRangos, type HistorialTicker } from '../src/fuentes/historial'
-import { tickersAPedir } from '../src/relleno'
+import { aplicarRespuestas, cierreEn, contarEnvio, sumarResultado, unirRangos, type HistorialTicker } from '../src/fuentes/historial'
+import { RELLENO, tickersAPedir } from '../src/relleno'
 
 const HORA = 3600_000
 const CATALOGO = Array.from({ length: 28 }, (_, i) => `C${i}`)
@@ -67,21 +68,58 @@ describe('planificador de Tiingo', () => {
     expect(e.cola.map((p) => p.ticker)).not.toEqual(TICKERS)
   })
 
-  it('tanda mensual: solo lo que falta, y un ticker nuevo del catálogo entra recién ahí', () => {
+  it('tanda mensual: solo lo que falta; un papel nuevo se pide ya, acompañado de relleno', () => {
     const cob: Record<string, Cobertura[]> = Object.fromEntries(TICKERS.map((t) => [t, [{ desde: '2024-05-10', hasta: '2026-11-30' }]]))
     let e: EstadoTiingo = { ...ESTADO_INICIAL, tanda: '2026-11-30' }
     const conNuevo = [...TICKERS, 'NUEVO']
+    const entrada = { tickers: conNuevo, relleno: [...RELLENO], primeraFecha: '2024-05-10', fechasOperacion: ['2024-05-10'], hoy: '2026-12-28', cobertura: cob }
 
-    // Mismo mes: el ticker nuevo no se pide suelto.
-    e = encolar(e, { tickers: conNuevo, primeraFecha: '2024-05-10', fechasOperacion: ['2024-05-10'], hoy: '2026-12-28', cobertura: cob })
-    expect(e.cola).toEqual([])
+    // Mismo mes: NUEVO completo, con 5 de relleno (rango corto) para que no vaya solo.
+    e = encolar(e, entrada)
+    expect(e.tanda).toBe('2026-11-30')
+    expect(e.cola.find((p) => p.ticker === 'NUEVO')).toEqual({ ticker: 'NUEVO', desde: '2024-05-03', hasta: '2026-11-30' })
+    const cobertura = e.cola.filter((p) => p.ticker !== 'NUEVO')
+    expect(cobertura).toHaveLength(MIN_RELLENO)
+    for (const p of cobertura) {
+      expect(RELLENO).toContain(p.ticker)
+      expect(p).toMatchObject({ desde: '2026-11-01', hasta: '2026-11-30' })
+    }
+    // Otra vuelta: no se repite nada.
+    expect(encolar(e, entrada).cola).toEqual(e.cola)
 
     // Mes siguiente: todos desde el 1/12, y NUEVO completo.
-    e = encolar(e, { tickers: conNuevo, primeraFecha: '2024-05-10', fechasOperacion: ['2024-05-10'], hoy: '2027-01-02', cobertura: cob })
+    e = encolar(e, { ...entrada, hoy: '2027-01-02' })
     expect(e.tanda).toBe('2026-12-31')
     expect(e.cola.length).toBe(80)
     expect(e.cola.find((p) => p.ticker === 'NUEVO')).toEqual({ ticker: 'NUEVO', desde: '2024-05-03', hasta: '2026-12-31' })
     expect(e.cola.find((p) => p.ticker === 'SPY')).toEqual({ ticker: 'SPY', desde: '2026-12-01', hasta: '2026-12-31' })
+  })
+
+  it('una cola armada este mes con otra lista se alinea con la actual', () => {
+    // Como la dejó una versión anterior (catálogo entero) u otro archivo:
+    // tickers que ya no van y otra primera fecha (más nueva).
+    const viejos = Array.from({ length: 60 }, (_, i) => `VIEJO${i}`)
+    let e = encolar(ESTADO_INICIAL, { tickers: [...viejos, 'SPY', ...RELLENO], relleno: [...RELLENO], primeraFecha: '2025-06-02', fechasOperacion: [], hoy: '2026-12-21', cobertura: {} })
+    expect(e.tanda).toBe('2026-11-30')
+    // Ya se descargó parte del relleno, desde la fecha vieja.
+    const cob: Record<string, Cobertura[]> = Object.fromEntries(RELLENO.slice(0, 20).map((t) => [t, [{ desde: '2025-05-26', hasta: '2026-11-30' }]]))
+    e = { ...e, cola: e.cola.filter((p) => !cob[p.ticker]) }
+
+    const propios = CATALOGO.slice(0, 10)
+    const tickers = tickersAPedir(propios)
+    e = encolar(e, { tickers, relleno: [...RELLENO], primeraFecha: '2024-05-10', fechasOperacion: [], hoy: '2026-12-21', cobertura: cob })
+    const enCola = e.cola.map((p) => p.ticker)
+    // Nada de la lista vieja; cada ticker de la lista actual una sola vez, desde la operación más vieja.
+    expect(enCola.filter((t) => t.startsWith('VIEJO'))).toEqual([])
+    expect(new Set(enCola).size).toBe(enCola.length)
+    for (const t of [...propios, 'SPY', ...RELLENO]) expect(e.cola.find((p) => p.ticker === t)).toEqual({ ticker: t, desde: '2024-05-03', hasta: '2026-11-30' })
+  })
+
+  it('una operación más vieja agregada después: se pide el tramo que falta', () => {
+    const cob: Record<string, Cobertura[]> = Object.fromEntries(TICKERS.map((t) => [t, [{ desde: '2024-05-03', hasta: '2026-11-30' }]]))
+    const e = encolar({ ...ESTADO_INICIAL, tanda: '2026-11-30' }, { tickers: TICKERS, relleno: [...RELLENO], primeraFecha: '2023-02-01', fechasOperacion: [], hoy: '2026-12-21', cobertura: cob })
+    expect(e.cola.length).toBe(TICKERS.length)
+    expect(e.cola.every((p) => p.desde === '2023-01-25' && p.hasta === '2026-11-30')).toBe(true)
   })
 
   it('una operación con fecha nueva pide solo SPY', () => {
@@ -150,5 +188,27 @@ describe('historial guardado', () => {
     expect(siguiente.cola.filter((p) => yaDescargados.has(p.ticker) && p.desde <= '2024-05-10')).toEqual([])
     expect(() => siguientes(siguiente, ahora + HORA + 1)).not.toThrow()
     expect(completarEstado(undefined)).toEqual(ESTADO_INICIAL)
+  })
+
+  it('cuenta cada envío: con datos, vacíos y con error, en total y de los papeles propios', () => {
+    const lote = ['KO', 'PEP', 'AAPL', 'NUEVO', 'SPY'].map((ticker) => ({ ticker, desde: '2025-01-01', hasta: '2026-11-30' }))
+    const propio = (t: string) => t === 'KO' || t === 'NUEVO'
+    const c = contarEnvio(
+      lote,
+      {
+        KO: { cierres: [['2025-01-02', 1]], dividendos: [] },
+        PEP: { cierres: [], dividendos: [] },
+        AAPL: { error: 'Tiingo: HTTP 500', limite: false },
+        NUEVO: { error: 'Tiingo no tiene este ticker' },
+        // SPY sin respuesta: cuenta como error.
+      },
+      propio,
+    )
+    expect(c.total).toEqual({ pedidos: 5, conDatos: 1, vacios: 1, conError: 3 })
+    expect(c.propios).toEqual({ pedidos: 2, conDatos: 1, vacios: 0, conError: 1 })
+    // Llamado entero fallido: todos con error.
+    expect(contarEnvio(lote, null, propio).total).toEqual({ pedidos: 5, conDatos: 0, vacios: 0, conError: 5 })
+    // Un estado de una versión anterior no trae los campos nuevos.
+    expect(completarEstado({ cola: [], registro: [] })).toMatchObject({ ultimoEnvio: null, ultimoError: null })
   })
 })

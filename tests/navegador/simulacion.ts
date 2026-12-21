@@ -58,7 +58,14 @@ export interface Contadores {
 }
 
 /** Intercepta /api/precios, /api/historial, DolarApi, ArgentinaDatos y data912. */
-export async function simularFuentes(page: Page, sinPrecio: string[] = []): Promise<Contadores> {
+export interface OpcionesHistorial {
+  /** Tickers que Tiingo devuelve sin cierres. */
+  vacios?: string[]
+  /** Tickers con error, y su texto. */
+  errores?: Record<string, string>
+}
+
+export async function simularFuentes(page: Page, sinPrecio: string[] = [], oh: OpcionesHistorial = {}): Promise<Contadores> {
   const c: Contadores = { historial: [], precios: [] }
   await page.route(/data912/, (r) => r.abort())
   await page.route(/dolarapi\.com/, (r) => r.fulfill({ json: { venta: P.at('CCL', P.HOY), fechaActualizacion: `${P.HOY}T15:00:00Z` } }))
@@ -77,8 +84,12 @@ export async function simularFuentes(page: Page, sinPrecio: string[] = []): Prom
     const resultados: Record<string, unknown> = {}
     for (const p of pedidos) {
       c.historial.push(p.ticker)
+      if (oh.errores?.[p.ticker]) {
+        resultados[p.ticker] = { error: oh.errores[p.ticker] }
+        continue
+      }
       resultados[p.ticker] = {
-        cierres: dias(p.desde, p.hasta).map((d) => [d, precioDe(p.ticker, d)]),
+        cierres: oh.vacios?.includes(p.ticker) ? [] : dias(p.desde, p.hasta).map((d) => [d, precioDe(p.ticker, d)]),
         dividendos: p.ticker === 'SPY' ? P.SPYDIV.filter(([d]) => d >= p.desde && d <= p.hasta) : [],
       }
     }
