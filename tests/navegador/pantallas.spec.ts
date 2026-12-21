@@ -251,3 +251,20 @@ test('un papel en cartera sin precio: total con los demás y aviso', async ({ pa
   await expect(page.locator('#precios-info')).toContainText(`Sin precio: ${falta}`)
   expect(errores).toEqual([])
 })
+
+test('encabezado: ícono en el teléfono, ícono e «Inversiones» en pantallas anchas', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page)
+  await expect(page).toHaveTitle('Inversiones')
+  const ancho = page.viewportSize()!.width
+  await expect(page.locator('.ttl img')).toBeVisible()
+  // El ícono se carga (no queda roto).
+  expect(await page.locator('.ttl img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true)
+  if (ancho >= 700) await expect(page.locator('.ttl span')).toHaveText('Inversiones')
+  else await expect(page.locator('.ttl span')).toBeHidden()
+  // Nada del encabezado se sale de la pantalla.
+  const der = await page.locator('#btn-archivo').evaluate((b) => b.getBoundingClientRect().right)
+  expect(der).toBeLessThanOrEqual(ancho)
+  await captura(page, 'encabezado', false)
+  expect(errores).toEqual([])
+})

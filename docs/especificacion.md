@@ -171,6 +171,8 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pestañas.
 
+- **Título:** en el teléfono, solo el ícono de la app (el texto no entra). En pantallas de 700 px o más (computadora), ícono más «Inversiones».
+
 - **Montos:** en u$s, siempre con dos decimales (u$s 12,34), en todas las pantallas, incluidos los dividendos. En pesos, sin decimales ($ 1.235). Los % con un decimal. Un monto menor a medio centavo (en $, a medio peso) se muestra como cero, sin signo y en gris. Las marcas del eje de los gráficos son compactas (u$s 12 k); al tocar el gráfico, los valores van con centavos.
 
 ### 6.1 Cartera
@@ -214,6 +216,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
   - favicon de 32 px;
   - apple-touch-icon de 180 px, a sangre;
   - versión maskable para Android (192 y 512 px): fondo #16161a a sangre, sin esquinas, con el dibujo achicado al 80 % para que entre en la zona segura.
+- **Nombre de la app** (instalada y título de la página): «Inversiones».
 - `theme_color` y `background_color` del manifest: #16161a.
 - **Tema** (Configuración, en la ventana del ícono del archivo): Oscuro u OLED.
   - OLED: fondo #000000; tarjetas y paneles apenas más claros (#0e0e11) con los bordes de siempre. Textos, acento, verde, rojo y gráficos no cambian.
