@@ -2,94 +2,199 @@ import './estilos.css'
 import * as archivo from './archivo'
 import type { LecturaGuardada } from './archivo'
 import { registrarServiceWorker, versionServiceWorker } from './actualizacion'
-import * as f from './formato'
-import { COLS_MOV, HOJA_CAT, HOJA_MOV, type Movimiento } from './planilla'
+import { actualizarCCLHistorial, cclHistorialGuardado, type CCLHistorialGuardado } from './fuentes/cclHistorial'
+import { avanzarHistorial, estadoTiingo, historiales, type HistorialTicker } from './fuentes/historial'
+import { finMesAnterior, proximoLugar, sumarDias, type EstadoTiingo } from './fuentes/planificador'
+import { armarModelo, movimientosValidos, type Modelo } from './modelo'
+import { HOJA_CAT, HOJA_MOV } from './planilla'
 import * as precios from './precios'
 import type { PreciosGuardados, ResultadoActualizacion } from './precios'
-
-// ---------- utilidades de DOM (sin innerHTML: el contenido viene del archivo) ----------
-
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-
-type Hijo = Node | string | null | undefined | false
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, clase?: string, ...hijos: Hijo[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag)
-  if (clase) e.className = clase
-  for (const h of hijos) if (h !== null && h !== undefined && h !== false) e.append(h)
-  return e
-}
-function fila(celdas: (HTMLTableCellElement | string)[], clase?: string): HTMLTableRowElement {
-  const tr = el('tr', clase)
-  for (const c of celdas) tr.append(typeof c === 'string' ? el('td', undefined, c) : c)
-  return tr
-}
-const tdNum = (texto: string) => el('td', 'num', texto)
-function encabezado(tabla: HTMLTableElement, cols: string[]) {
-  const thead = el('thead')
-  const tr = el('tr')
-  for (const c of cols) tr.append(el('th', undefined, c))
-  thead.append(tr)
-  tabla.append(thead)
-}
-function textoError(e: unknown): string {
-  if (e instanceof DOMException || e instanceof Error) return `${e.name}: ${e.message}`
-  return String(e)
-}
+import { mezclar, SPY, tickersAPedir } from './relleno'
+import { iniciarAnalisis, pintarAnalisis } from './ui/analisis'
+import { detalle, listaVentas, pintarCartera } from './ui/cartera'
+import { iniciarDividendos, pintarDividendos } from './ui/dividendos'
+import { $, h, textoError, vaciar } from './ui/dom'
+import { cargarPrefs, guardarPrefs, prefs, type Pestana } from './ui/estado'
+import { fecha as fechaAR, fechaHora, hora, hoyISO, pesos, usarCCL } from './ui/formato'
+import { redibujar } from './ui/graficos'
+import { abrir, hojaAbierta, iniciarHoja } from './ui/hoja'
 
 // ---------- estado ----------
 
 let lectura: LecturaGuardada | undefined
 let lecturaEsDeAhora = false
+let errorLectura = ''
 let handle: FileSystemFileHandle | undefined
 let leyendo = false
 let ultimoIntentoLectura = 0
+let pidePermiso = false
 
 let datosPrecios: PreciosGuardados | undefined
 let resultadoPrecios: ResultadoActualizacion | undefined
 let actualizandoPrecios = false
 let tickersConsultados = ''
-
 const MIN_ENTRE_PRECIOS_MS = 5 * 60 * 1000
 
-// ---------- archivo ----------
+let historial = new Map<string, HistorialTicker>()
+let tiingo: EstadoTiingo | undefined
+let erroresHistorial: string[] = []
+let avanzando = false
+let cclHist: CCLHistorialGuardado | undefined
+
+let modelo: Modelo | null = null
+
+// ---------- modelo y pantallas ----------
+
+function recalcular() {
+  modelo = lectura
+    ? armarModelo({ datos: lectura.datos, precios: datosPrecios, historial, serieCCL: cclHist?.serie ?? [], hoy: hoyISO() })
+    : null
+  usarCCL(modelo ? modelo.ccl : () => datosPrecios?.ccl?.valor ?? null)
+  pintar()
+}
+
+function pintar() {
+  $('ccl-hoy').textContent = datosPrecios?.ccl ? pesos(datosPrecios.ccl.valor) : 'Sin datos'
+  document.querySelectorAll<HTMLButtonElement>('#moneda button').forEach((b) => b.classList.toggle('on', b.dataset.moneda === prefs.moneda))
+  document.querySelectorAll<HTMLButtonElement>('#pestanas button').forEach((b) => b.classList.toggle('on', b.dataset.pestana === prefs.pestana))
+  document.querySelectorAll<HTMLInputElement>('.con-div').forEach((c) => (c.checked = prefs.conDiv))
+  pintarFranjas()
+  pintarHojaArchivo()
+
+  $('inicio').hidden = !!modelo
+  if (!modelo) {
+    $('inicio-texto').textContent = errorLectura || 'Sin datos'
+  }
+  for (const v of ['cartera', 'analisis', 'dividendos'] as Pestana[]) $(`v-${v}`).hidden = !modelo || prefs.pestana !== v
+  if (modelo) {
+    if (prefs.pestana === 'cartera') pintarCartera(modelo)
+    else if (prefs.pestana === 'analisis') pintarAnalisis(modelo)
+    else pintarDividendos(modelo)
+    // Ventana abierta (detalle o ventas): se actualiza con los datos nuevos.
+    if (hojaAbierta?.startsWith('detalle-')) detalle(modelo, hojaAbierta.slice(8))
+    else if (hojaAbierta === 'ventas') listaVentas(modelo)
+  }
+  guardarPrefs()
+}
+
+function pintarFranjas() {
+  $('franja-permiso').hidden = !pidePermiso
+  if (pidePermiso && handle) $('franja-permiso-texto').textContent = `El navegador pide confirmar el acceso a "${handle.name}".`
+  const n = lectura?.datos.errores.length ?? 0
+  const texto = errorLectura ? 'No se pudo leer la planilla.' : n ? `La planilla tiene ${n} ${n === 1 ? 'error' : 'errores'}.` : ''
+  $('franja-errores').hidden = !texto
+  $('franja-errores-texto').textContent = texto
+  const punto = $('punto-archivo')
+  punto.hidden = !texto && !pidePermiso && !resultadoPrecios?.errores.length && !erroresHistorial.length
+  punto.classList.toggle('alerta', !!texto)
+}
+
+// ---------- ventana del archivo ----------
 
 function mensajeArchivo(texto: string, clase = '') {
   const p = $('archivo-mensaje')
   p.textContent = texto
-  p.className = clase
+  p.className = `mensaje ${clase}`.trim()
 }
 
-function pintarEstadoArchivo() {
+function tickersCatalogo(): string[] {
+  return [...new Set((lectura?.datos.catalogo ?? []).map((c) => c.ticker).filter((t): t is string => !!t))]
+}
+
+function pintarHojaArchivo() {
+  // Planilla
   const info = $('archivo-info')
-  info.replaceChildren()
+  vaciar(info)
   if (lectura) {
     info.append(
-      el('strong', undefined, lectura.nombreArchivo),
-      ` — última lectura: ${f.fechaHora(lectura.leidoEn)}`,
-      el('span', 'tenue', ` (archivo modificado: ${f.fechaHora(lectura.modificadoEn)})`),
+      h('div', undefined, h('b', undefined, lectura.nombreArchivo)),
+      h('div', 'cap', `Leído ${fechaHora(lectura.leidoEn)} · modificado ${fechaHora(lectura.modificadoEn)}`),
     )
-    if (!lecturaEsDeAhora) info.append(el('div', 'aviso-viejo', 'Mostrando la copia guardada de la última lectura.'))
-  } else {
-    info.textContent = 'Todavía no se leyó ningún archivo.'
-  }
+    if (!lecturaEsDeAhora) info.append(h('div', 'aviso', 'Mostrando la copia guardada de la última lectura.'))
+  } else info.textContent = 'Todavía no se leyó ningún archivo.'
   $('btn-releer').hidden = !handle || !archivo.soportaAPI()
+  $('btn-permitir-hoja').hidden = !pidePermiso
   $('btn-elegir').textContent = handle || (!archivo.soportaAPI() && lectura) ? 'Elegir otro archivo' : 'Elegir archivo'
+
+  const errores = lectura?.datos.errores ?? []
+  $('errores').hidden = !errores.length
+  vaciar(
+    $('tabla-errores'),
+    h('tr', undefined, h('th', undefined, 'Hoja'), h('th', undefined, 'Fila'), h('th', undefined, 'Columna'), h('th', undefined, 'Error')),
+    ...errores.map((e) => h('tr', undefined, h('td', undefined, e.hoja), h('td', undefined, e.fila ? String(e.fila) : '—'), h('td', undefined, e.columna || '—'), h('td', undefined, e.mensaje))),
+  )
+  const adv = modelo?.advertencias ?? []
+  $('advertencias').hidden = !adv.length
+  vaciar($('lista-advertencias'), ...adv.map((a) => h('p', undefined, a)))
+
+  // Precios de hoy (solo se nombran los tickers del Catálogo).
+  const ccl = datosPrecios?.ccl
+  const pCcl = $('precios-ccl')
+  vaciar(pCcl)
+  if (ccl) {
+    pCcl.append(h('div', undefined, h('b', undefined, `CCL ${pesos(ccl.valor)}`), ` · ${ccl.fuente} · ${fechaHora(ccl.obtenidoEn)}`))
+    if (!resultadoPrecios?.cclNuevo && !actualizandoPrecios) pCcl.append(h('div', 'aviso', 'CCL no actualizado: es el último guardado.'))
+  } else pCcl.append(h('div', 'error', 'Sin CCL.'))
+  const pi = $('precios-info')
+  vaciar(pi)
+  if (actualizandoPrecios) pi.textContent = 'Actualizando precios…'
+  else if (!datosPrecios?.actualizadoEn) pi.textContent = 'Todavía no hay precios.'
+  else {
+    pi.append(h('div', undefined, `Última actualización: ${fechaHora(datosPrecios.actualizadoEn)}`))
+    if (!resultadoPrecios) pi.append(h('div', 'aviso', 'Datos guardados de una sesión anterior.'))
+    if (!navigator.onLine) pi.append(h('div', 'aviso', 'Sin conexión.'))
+    const cat = tickersCatalogo()
+    const respaldo = cat.filter((t) => datosPrecios!.porTicker[t]?.fuente === 'data912')
+    if (respaldo.length) pi.append(h('div', 'cap', `Desde data912 (respaldo): ${respaldo.join(', ')}`))
+    const sin = cat.filter((t) => !datosPrecios!.porTicker[t])
+    if (sin.length) pi.append(h('div', 'error', `Sin precio: ${sin.join(', ')}`))
+  }
+  const pe = $('precios-errores')
+  vaciar(pe)
+  if (resultadoPrecios?.errores.length) pe.append(h('ul', 'errores', ...resultadoPrecios.errores.map((e) => h('li', undefined, e))))
+
+  // Historial (Tiingo) y CCL de fechas pasadas.
+  const he = $('historial-estado')
+  vaciar(he)
+  const movs = lectura ? movimientosValidos(lectura.datos) : []
+  if (!movs.length || !tiingo) he.textContent = 'Sin datos'
+  else {
+    const primera = movs[0].fecha
+    const hasta = tiingo.tanda || finMesAnterior(hoyISO())
+    const propios = [...tickersCatalogo(), SPY]
+    const completos = propios.filter((t) => historial.get(t)?.rangos.some((r) => r.desde <= primera && r.hasta >= hasta)).length
+    he.append(h('div', undefined, `Cierres hasta ${fechaAR(hasta)}: ${completos} de ${propios.length} papeles.`))
+    if (tiingo.cola.length) {
+      const prox = proximoLugar(tiingo, Date.now())
+      he.append(h('div', 'cap', `Pendientes: ${tiingo.cola.length} pedidos${prox ? `; siguen desde las ${hora(prox)}` : avanzando ? '; pidiendo…' : ''}.`))
+    }
+    const sinDatos = propios.filter((t) => tiingo!.sinDatos[t])
+    if (sinDatos.length) he.append(h('div', 'error', `Tiingo no tiene: ${sinDatos.join(', ')}`))
+    if (erroresHistorial.length) he.append(h('ul', 'errores', ...erroresHistorial.map((e) => h('li', undefined, e))))
+  }
+  const ce = $('ccl-historial-estado')
+  vaciar(ce)
+  if (cclHist?.serie.length) ce.append(h('div', undefined, `CCL de fechas pasadas: ArgentinaDatos, hasta ${fechaAR(cclHist.serie[cclHist.serie.length - 1][0])}.`))
+  else if (movs.length) ce.append(h('div', undefined, 'CCL de fechas pasadas: interpolación entre los CCL de los movimientos.'))
+  if (cclHist?.error) ce.append(h('div', 'error', cclHist.error))
 }
+
+// ---------- lectura del archivo ----------
 
 async function intentarLeer(origen: 'inicio' | 'volver' | 'boton' | 'elegido') {
   if (leyendo) return
   if (origen === 'volver' && Date.now() - ultimoIntentoLectura < 2000) return
   ultimoIntentoLectura = Date.now()
-  const btnPermitir = $('btn-permitir')
-  btnPermitir.hidden = true
+  pidePermiso = false
   if (!archivo.soportaAPI()) {
     if (origen === 'inicio' && !lectura) mensajeArchivo('Elegí la planilla .xlsx con el botón "Elegir archivo".')
+    pintar()
     return
   }
   handle ??= await archivo.handleGuardado()
-  pintarEstadoArchivo()
   if (!handle) {
     mensajeArchivo('Elegí la planilla .xlsx con el botón "Elegir archivo".')
+    pintar()
     return
   }
   let permiso: archivo.EstadoPermiso
@@ -97,19 +202,22 @@ async function intentarLeer(origen: 'inicio' | 'volver' | 'boton' | 'elegido') {
     permiso = await archivo.estadoPermiso(handle)
   } catch (e) {
     mensajeArchivo(`No se pudo consultar el permiso: ${textoError(e)}`, 'error')
+    pintar()
     return
   }
   if (permiso === 'hay-que-pedir') {
-    mensajeArchivo(`El navegador pide confirmar el acceso a "${handle.name}".`, 'aviso-viejo')
-    btnPermitir.hidden = false
+    pidePermiso = true
+    mensajeArchivo(`El navegador pide confirmar el acceso a "${handle.name}".`, 'aviso')
+    pintar()
     return
   }
   if (permiso === 'denegado') {
     mensajeArchivo(`El acceso a "${handle.name}" está denegado. Elegí el archivo de nuevo.`, 'error')
+    pintar()
     return
   }
-  const h = handle
-  await leer(h.name, () => archivo.leerArchivo(h))
+  const hd = handle
+  await leer(hd.name, () => archivo.leerArchivo(hd))
 }
 
 /** Lectura común a los dos caminos (handle guardado o <input type="file">). */
@@ -121,31 +229,31 @@ async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>
     const nueva = await lecturaNueva()
     lectura = nueva
     lecturaEsDeAhora = true
+    errorLectura = ''
     const resumen = `${nueva.datos.movimientos.length} movimientos, ${nueva.datos.catalogo.length} papeles en el catálogo`
     if (nueva.diagnosticoRespaldo) {
       mensajeArchivo(
         `Leído correctamente con el lector de respaldo (${resumen}). read-excel-file no pudo descomprimirlo: ` +
           'copiá el diagnóstico y pasalo para corregir la causa.',
-        'aviso-viejo',
+        'aviso',
       )
       mostrarDiagnostico(nueva.diagnosticoRespaldo)
     } else {
       ocultarDiagnostico()
       mensajeArchivo(`Leído correctamente (${resumen}).`, 'ok')
     }
-    pintarTodo()
-    actualizarPreciosSiHaceFalta()
+    recalcular()
+    actualizarTodo()
   } catch (e) {
-    const detalle = e instanceof archivo.ErrorLectura ? e.message : textoError(e)
-    mensajeArchivo(`No se pudo leer "${nombre}": ${detalle}. Se muestran los últimos datos leídos.`, 'error')
+    const detalleError = e instanceof archivo.ErrorLectura ? e.message : textoError(e)
+    errorLectura = `No se pudo leer "${nombre}": ${detalleError}.`
+    mensajeArchivo(`${errorLectura} Se muestran los últimos datos leídos.`, 'error')
     if (e instanceof archivo.ErrorLectura) mostrarDiagnostico(e.diagnostico)
   } finally {
     leyendo = false
-    pintarEstadoArchivo()
+    pintar()
   }
 }
-
-// ---------- diagnóstico ----------
 
 function mostrarDiagnostico(texto: string) {
   $('diagnostico-texto').textContent = texto
@@ -166,7 +274,6 @@ async function copiarDiagnostico() {
     await navigator.clipboard.writeText(pre.textContent ?? '')
     aviso.textContent = 'Copiado.'
   } catch {
-    // Sin portapapeles: dejar el texto seleccionado para copiarlo a mano.
     const sel = window.getSelection()
     const rango = document.createRange()
     rango.selectNodeContents(pre)
@@ -176,187 +283,96 @@ async function copiarDiagnostico() {
   }
 }
 
-// ---------- precios ----------
+async function permitir() {
+  if (!handle) return
+  try {
+    const p = await archivo.pedirPermiso(handle)
+    if (p === 'concedido') await intentarLeer('boton')
+    else {
+      mensajeArchivo('No se concedió el acceso. Podés tocar "Permitir acceso" de nuevo o elegir el archivo otra vez.', 'error')
+      pintar()
+    }
+  } catch (e) {
+    mensajeArchivo(`No se pudo pedir el permiso: ${textoError(e)}`, 'error')
+    pintar()
+  }
+}
 
-function tickersCatalogo(): string[] {
-  return (lectura?.datos.catalogo ?? []).map((c) => c.ticker).filter((t): t is string => !!t)
+// ---------- fuentes ----------
+
+function actualizarTodo() {
+  actualizarPreciosSiHaceFalta()
+  avanzar()
 }
 
 function actualizarPreciosSiHaceFalta() {
-  const tickers = tickersCatalogo()
-  const clave = tickers.slice().sort().join(',')
+  if (!lectura) return
+  const clave = tickersCatalogo().sort().join(',')
   const viejo = !resultadoPrecios || Date.now() - resultadoPrecios.guardado.actualizadoEn > MIN_ENTRE_PRECIOS_MS
   if (clave !== tickersConsultados || viejo) actualizarPrecios()
 }
 
 async function actualizarPrecios() {
-  if (actualizandoPrecios) return
+  if (actualizandoPrecios || !lectura) return
   actualizandoPrecios = true
-  const boton = $<HTMLButtonElement>('btn-precios')
-  boton.disabled = true
-  $('precios-info').textContent = 'Actualizando precios…'
-  const tickers = tickersCatalogo()
+  ;($('btn-precios') as HTMLButtonElement).disabled = true
+  pintarHojaArchivo()
+  const cat = tickersCatalogo()
   try {
-    resultadoPrecios = await precios.actualizarPrecios(tickers)
+    // Catálogo, SPY y relleno, en orden aleatorio.
+    resultadoPrecios = await precios.actualizarPrecios(mezclar(tickersAPedir(cat)))
     datosPrecios = resultadoPrecios.guardado
-    tickersConsultados = tickers.slice().sort().join(',')
+    tickersConsultados = cat.sort().join(',')
   } catch (e) {
     resultadoPrecios = undefined
-    $('precios-errores').replaceChildren(el('ul', 'errores', el('li', undefined, `Error inesperado: ${textoError(e)}`)))
+    vaciar($('precios-errores'), h('ul', 'errores', h('li', undefined, `Error inesperado: ${textoError(e)}`)))
   } finally {
     actualizandoPrecios = false
-    boton.disabled = false
-    pintarTodo()
+    ;($('btn-precios') as HTMLButtonElement).disabled = false
+    recalcular()
   }
 }
 
-function pintarEstadoPrecios() {
-  const ccl = datosPrecios?.ccl
-  const pCcl = $('precios-ccl')
-  pCcl.replaceChildren()
-  if (ccl) {
-    pCcl.append(
-      el('strong', undefined, `CCL usado: $ ${f.numero(ccl.valor)}`),
-      ` — fuente: ${ccl.fuente} (${ccl.detalle}) — obtenido ${f.fechaHora(ccl.obtenidoEn)}`,
-    )
-    if (!resultadoPrecios?.cclNuevo) pCcl.append(el('div', 'aviso-viejo', 'CCL NO actualizado: es el último guardado.'))
-  } else {
-    pCcl.append(el('span', 'error', 'Sin CCL (no hay dato actual ni guardado).'))
+/** Historial de Tiingo y CCL de fechas pasadas: lo que falte, de a poco. */
+async function avanzar() {
+  if (!lectura || avanzando) return
+  const movs = movimientosValidos(lectura.datos)
+  if (!movs.length) return
+  avanzando = true
+  const hoy = hoyISO()
+  try {
+    const [r] = await Promise.all([
+      avanzarHistorial({
+        tickers: tickersAPedir(tickersCatalogo()),
+        primeraFecha: movs[0].fecha,
+        fechasOperacion: movs.filter((m) => m.operacion !== 'Dividendo').map((m) => m.fecha),
+        hoy,
+      }),
+      actualizarCCLHistorial(sumarDias(finMesAnterior(hoy), -4)).then((c) => (cclHist = c)),
+    ])
+    tiingo = r.estado
+    erroresHistorial = r.errores
+    historial = await historiales()
+  } catch (e) {
+    erroresHistorial = [textoError(e)]
+  } finally {
+    avanzando = false
+    recalcular()
   }
-
-  const info = $('precios-info')
-  if (actualizandoPrecios) info.textContent = 'Actualizando precios…'
-  else if (!datosPrecios || !datosPrecios.actualizadoEn) info.textContent = 'Todavía no hay precios.'
-  else {
-    info.replaceChildren(`Precios: última actualización ${f.fechaHora(datosPrecios.actualizadoEn)}.`)
-    if (!resultadoPrecios) {
-      info.append(el('div', 'aviso-viejo', 'Datos guardados de una sesión anterior: NO están actualizados.'))
-    }
-    if (!navigator.onLine) info.append(el('div', 'aviso-viejo', 'Sin conexión: se muestran los últimos precios guardados, no están actualizados.'))
-  }
-
-  const cont = $('precios-errores')
-  cont.replaceChildren()
-  if (resultadoPrecios?.errores.length) {
-    cont.append(el('p', 'error', 'Errores en los pedidos:'))
-    const ul = el('ul', 'errores')
-    for (const e of resultadoPrecios.errores) ul.append(el('li', undefined, e))
-    cont.append(ul)
-  }
-}
-
-// ---------- tablas ----------
-
-function pintarErrores() {
-  const errores = lectura?.datos.errores ?? []
-  $('errores').hidden = errores.length === 0
-  const t = $<HTMLTableElement>('tabla-errores')
-  t.replaceChildren()
-  encabezado(t, ['Hoja', 'Fila', 'Columna', 'Error'])
-  const tb = el('tbody')
-  for (const e of errores) tb.append(fila([e.hoja, e.fila ? String(e.fila) : '—', e.columna || '—', e.mensaje]))
-  t.append(tb)
-}
-
-function pintarCatalogo() {
-  const t = $<HTMLTableElement>('tabla-catalogo')
-  t.replaceChildren()
-  encabezado(t, ['Ticker', 'Empresa', 'Ratio', 'Precio USD', 'Fuente', 'Precio teórico ARS'])
-  const tb = el('tbody')
-  const ccl = datosPrecios?.ccl?.valor ?? null
-  const actualizadoAhora = resultadoPrecios?.guardado.actualizadoEn
-  for (const c of lectura?.datos.catalogo ?? []) {
-    const p = c.ticker ? datosPrecios?.porTicker[c.ticker] : undefined
-    const sinNuevo = c.ticker ? resultadoPrecios?.sinPrecioNuevo[c.ticker] : undefined
-    let tdPrecio: HTMLTableCellElement
-    let tdFuente: HTMLTableCellElement
-    let teorico = ''
-    if (!p) {
-      tdPrecio = el('td', 'sin-precio', 'sin precio')
-      tdFuente = el('td', 'tenue', sinNuevo ?? (resultadoPrecios ? '' : 'todavía no se consultó'))
-    } else {
-      tdPrecio = tdNum(f.numero(p.precio))
-      const viejo = !actualizadoAhora || p.obtenidoEn !== actualizadoAhora
-      tdFuente = el(
-        'td',
-        undefined,
-        p.fuente,
-        p.motivoRespaldo ? el('span', 'tenue', ` (respaldo; ${p.motivoRespaldo})`) : null,
-        viejo ? el('div', 'aviso-viejo', `guardado ${f.fechaHora(p.obtenidoEn)}, no actualizado`) : null,
-      )
-      if (ccl && c.ratio) teorico = f.numero((p.precio / c.ratio) * ccl)
-    }
-    tb.append(
-      fila(
-        [
-          c.ticker ?? '(vacío)',
-          c.empresa,
-          tdNum(c.ratio !== null ? f.cantidad(c.ratio) : ''),
-          tdPrecio,
-          tdFuente,
-          p ? tdNum(teorico || (ccl ? '' : 'sin CCL')) : el('td', 'sin-precio', 'sin precio'),
-        ],
-        c.conError ? 'con-error' : undefined,
-      ),
-    )
-  }
-  t.append(tb)
-}
-
-function valorMovimiento(m: Movimiento, i: number): HTMLTableCellElement {
-  const crudo = m.crudo[i]
-  const col = COLS_MOV[i]
-  const n = (v: number | null, dec = 2) => tdNum(v !== null ? f.numero(v, dec) : crudo)
-  switch (col) {
-    case 'Fecha':
-      return el('td', undefined, m.fecha ? f.fechaISOaAR(m.fecha) : crudo)
-    case 'Cantidad':
-      return tdNum(m.cantidad !== null ? f.cantidad(m.cantidad) : crudo)
-    case 'Monto ARS':
-      return n(m.montoARS)
-    case 'Comisión ARS':
-      return n(m.comisionARS)
-    case 'CCL':
-      return n(m.ccl)
-    case 'Monto USD':
-      return n(m.montoUSD)
-    default:
-      return el('td', undefined, crudo)
-  }
-}
-
-function pintarMovimientos() {
-  const t = $<HTMLTableElement>('tabla-movimientos')
-  t.replaceChildren()
-  encabezado(t, ['Fila', ...COLS_MOV])
-  const tb = el('tbody')
-  for (const m of lectura?.datos.movimientos ?? []) {
-    tb.append(fila([tdNum(String(m.fila)), ...COLS_MOV.map((_, i) => valorMovimiento(m, i))], m.conError ? 'con-error' : undefined))
-  }
-  t.append(tb)
-}
-
-function pintarTodo() {
-  pintarEstadoArchivo()
-  pintarEstadoPrecios()
-  pintarErrores()
-  pintarCatalogo()
-  pintarMovimientos()
 }
 
 // ---------- inicio ----------
 
 async function iniciar() {
+  cargarPrefs()
+  iniciarHoja()
   registrarServiceWorker($('aviso-version'), $<HTMLButtonElement>('btn-actualizar-version'))
-
-  const pie = $('pie')
-  pie.textContent = `Compilada ${f.fechaHora(Date.parse(__FECHA_COMPILACION__))}. Hojas esperadas: "${HOJA_MOV}" y "${HOJA_CAT}". La app solo lee el archivo, nunca lo modifica.`
+  const pie = $('pie-app')
+  pie.textContent = `Compilada ${fechaHora(Date.parse(__FECHA_COMPILACION__))}. Hojas: "${HOJA_MOV}" y "${HOJA_CAT}". La app solo lee el archivo, nunca lo modifica.`
   versionServiceWorker().then((v) => {
     if (v) pie.textContent += ` Versión ${v}.`
   })
 
-  // Sin showOpenFilePicker (Firefox, etc.): <input type="file"> común.
-  // No se puede recordar el archivo: cada lectura se hace eligiéndolo.
   const conAPI = archivo.soportaAPI()
   $('archivo-aviso-navegador').hidden = conAPI
   const input = $<HTMLInputElement>('input-archivo')
@@ -365,54 +381,91 @@ async function iniciar() {
     input.value = '' // permite volver a elegir el mismo archivo después de editarlo
     if (file) await leer(file.name, () => archivo.procesarArchivo(file))
   })
-  $('btn-copiar-diagnostico').addEventListener('click', () => copiarDiagnostico())
-
-  // Mostrar enseguida lo último guardado.
-  try {
-    lectura = await archivo.ultimaLectura()
-    datosPrecios = await precios.preciosGuardados()
-  } catch (e) {
-    mensajeArchivo(`No se pudieron leer los datos guardados (IndexedDB): ${textoError(e)}`, 'error')
-  }
-  pintarTodo()
-
-  $('btn-elegir').addEventListener('click', async () => {
+  const elegir = async () => {
     if (!conAPI) {
       input.click()
       return
     }
     try {
-      const h = await archivo.elegirArchivo()
-      if (!h) return
-      handle = h
+      const hd = await archivo.elegirArchivo()
+      if (!hd) return
+      handle = hd
       await intentarLeer('elegido')
     } catch (e) {
       mensajeArchivo(`No se pudo elegir el archivo: ${textoError(e)}`, 'error')
+      pintar()
     }
-  })
-  $('btn-permitir').addEventListener('click', async () => {
-    if (!handle) return
-    try {
-      const p = await archivo.pedirPermiso(handle)
-      if (p === 'concedido') await intentarLeer('boton')
-      else mensajeArchivo('No se concedió el acceso. Podés tocar "Permitir acceso" de nuevo o elegir el archivo otra vez.', 'error')
-    } catch (e) {
-      mensajeArchivo(`No se pudo pedir el permiso: ${textoError(e)}`, 'error')
-    }
-  })
+  }
+  $('btn-elegir').addEventListener('click', elegir)
+  $('btn-elegir-inicio').addEventListener('click', elegir)
+  $('btn-permitir').addEventListener('click', permitir)
+  $('btn-permitir-hoja').addEventListener('click', permitir)
   $('btn-releer').addEventListener('click', () => intentarLeer('boton'))
   $('btn-precios').addEventListener('click', () => actualizarPrecios())
+  $('btn-copiar-diagnostico').addEventListener('click', () => copiarDiagnostico())
+  $('btn-archivo').addEventListener('click', () => abrir('archivo', 'archivo'))
+  $('btn-ver-errores').addEventListener('click', () => {
+    abrir('archivo', 'archivo')
+    requestAnimationFrame(() => ($('errores').hidden ? $('archivo-mensaje') : $('errores')).scrollIntoView({ block: 'start' }))
+  })
+
+  $('moneda').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-moneda]')
+    if (!b) return
+    prefs.moneda = b.dataset.moneda as 'USD' | 'ARS'
+    pintar()
+    redibujar()
+  })
+  $('pestanas').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-pestana]')
+    if (!b) return
+    prefs.pestana = b.dataset.pestana as Pestana
+    window.scrollTo(0, 0)
+    pintar()
+  })
+  $('orden').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-orden]')
+    if (!b) return
+    prefs.orden = b.dataset.orden as typeof prefs.orden
+    pintar()
+  })
+  document.querySelectorAll<HTMLInputElement>('.con-div').forEach((c) =>
+    c.addEventListener('change', () => {
+      prefs.conDiv = c.checked
+      pintar()
+    }),
+  )
+  $('lista-papeles').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-ticker]')
+    if (b && modelo) detalle(modelo, b.dataset.ticker!)
+  })
+  iniciarAnalisis(pintar)
+  iniciarDividendos(pintar)
+
+  // Mostrar enseguida lo último guardado.
+  try {
+    ;[lectura, datosPrecios, cclHist, historial, tiingo] = await Promise.all([
+      archivo.ultimaLectura(),
+      precios.preciosGuardados(),
+      cclHistorialGuardado(),
+      historiales(),
+      estadoTiingo(),
+    ])
+  } catch (e) {
+    mensajeArchivo(`No se pudieron leer los datos guardados (IndexedDB): ${textoError(e)}`, 'error')
+  }
+  recalcular()
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return
     intentarLeer('volver')
-    if (lectura && !leyendo) actualizarPreciosSiHaceFalta()
+    if (lectura && !leyendo) actualizarTodo()
   })
-  window.addEventListener('online', () => pintarEstadoPrecios())
-  window.addEventListener('offline', () => pintarEstadoPrecios())
+  window.addEventListener('online', () => pintarHojaArchivo())
+  window.addEventListener('offline', () => pintarHojaArchivo())
 
   await intentarLeer('inicio')
-  if (lectura && !resultadoPrecios && !actualizandoPrecios) actualizarPrecios()
+  if (lectura && !resultadoPrecios && !actualizandoPrecios) actualizarTodo()
 }
 
 iniciar()

@@ -9,7 +9,7 @@ const GOOGLE = 'ejemplo/google-sheets-android.xlsx'
 
 /** Corta los servicios externos: estas pruebas son solo de lectura del archivo. */
 async function prepararPagina(page: Page, conAPI: boolean, bytes?: Uint8Array) {
-  await page.route(/dolarapi|data912|\/api\/precios/, (r) => r.abort())
+  await page.route(/dolarapi|data912|argentinadatos|\/api\/precios|\/api\/historial/, (r) => r.abort())
   const errores: string[] = []
   page.on('pageerror', (e) => errores.push(String(e)))
   page.on('console', (m) => {
@@ -40,8 +40,9 @@ async function prepararPagina(page: Page, conAPI: boolean, bytes?: Uint8Array) {
 }
 
 async function elegir(page: Page, conAPI: boolean, archivo: { name: string; buffer: Buffer } | string = GOOGLE) {
-  if (conAPI) return page.click('#btn-elegir')
-  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir')])
+  // Sin datos guardados, el botón está en la pantalla de inicio.
+  if (conAPI) return page.click('#btn-elegir-inicio')
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
   await selector.setFiles(typeof archivo === 'string' ? archivo : { ...archivo, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
 
@@ -58,7 +59,8 @@ for (const conAPI of [true, false]) {
     )
     await expect(page.locator('#diagnostico')).toBeHidden()
     await expect(page.locator('#errores')).toBeHidden()
-    await expect(page.locator('#tabla-movimientos tbody tr')).toHaveCount(9)
+    await expect(page.locator('#v-cartera')).toBeVisible()
+    await expect(page.locator('#franja-errores')).toBeHidden()
     expect(errores).toEqual([])
   })
 
@@ -80,6 +82,9 @@ test('un archivo dañado muestra el diagnóstico con la causa y la verificación
   await page.goto('/')
   const cortado = readFileSync(GOOGLE).subarray(0, 4000)
   await elegir(page, false, { name: 'cortado.xlsx', buffer: cortado })
+  // Franja arriba con acceso a la ventana del archivo.
+  await expect(page.locator('#franja-errores')).toContainText('No se pudo leer la planilla.')
+  await page.click('#btn-ver-errores')
   await expect(page.locator('#diagnostico')).toBeVisible()
   const diag = await page.locator('#diagnostico-texto').innerText()
   expect(diag).toContain('Tamaño: 4.000 bytes')
@@ -103,9 +108,11 @@ test('"Permitir acceso" lee el archivo sin tocar "Volver a leer"', async ({ page
     P.requestPermission = async () => ((concedido = true), 'granted')
   })
   await page.reload()
+  // Franja arriba con el botón, sin abrir la ventana.
+  await expect(page.locator('#franja-permiso')).toBeVisible()
   await expect(page.locator('#btn-permitir')).toBeVisible()
   await expect(page.locator('#archivo-info')).toContainText('Mostrando la copia guardada')
   await page.click('#btn-permitir')
   await expect(page.locator('#archivo-mensaje')).toHaveText('Leído correctamente (9 movimientos, 5 papeles en el catálogo).')
-  await expect(page.locator('#btn-permitir')).toBeHidden()
+  await expect(page.locator('#franja-permiso')).toBeHidden()
 })

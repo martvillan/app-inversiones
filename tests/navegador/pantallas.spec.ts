@@ -1,0 +1,134 @@
+// Pantallas con los datos inventados del prototipo y las fuentes simuladas.
+import { expect, test, type Page } from '@playwright/test'
+import { P, planillaPrototipo, simularFuentes } from './simulacion'
+
+const CAPTURAS = process.env.CAPTURAS // carpeta para guardar capturas (opcional)
+const HOY = new Date(`${P.HOY}T12:00:00-03:00`)
+
+async function preparar(page: Page) {
+  const errores: string[] = []
+  page.on('pageerror', (e) => errores.push(String(e)))
+  page.on('console', (m) => {
+    if (/Content Security Policy|violates/.test(m.text())) errores.push(m.text())
+  })
+  await page.clock.setFixedTime(HOY)
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>).showOpenFilePicker
+    delete (Window.prototype as unknown as Record<string, unknown>).showOpenFilePicker
+  })
+  const contadores = await simularFuentes(page)
+  return { errores, contadores }
+}
+
+async function cargarPlanilla(page: Page) {
+  await page.goto('/')
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
+  await selector.setFiles({ name: 'cartera.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(planillaPrototipo()) })
+  await expect(page.locator('#v-cartera')).toBeVisible()
+}
+
+const captura = async (page: Page, nombre: string, completa = true) => {
+  if (CAPTURAS) await page.screenshot({ path: `${CAPTURAS}/${test.info().project.name}-${nombre}.png`, fullPage: completa })
+}
+
+test('Cartera, detalle y ventas', async ({ page }) => {
+  const { errores, contadores } = await preparar(page)
+  await cargarPlanilla(page)
+  const abiertos = Object.values(P.NOW.P).filter((p) => p.q > 0).length
+  await expect(page.locator('#lista-papeles .card')).toHaveCount(abiertos)
+  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+$/)
+  await expect(page.locator('#ccl-hoy')).toHaveText('$ 1.748')
+  // Los de relleno se piden pero no se muestran.
+  await expect.poll(() => contadores.precios.length).toBeGreaterThan(abiertos)
+  await expect(page.locator('body')).not.toContainText('PEP')
+  await captura(page, '1-cartera')
+
+  await page.click('#lista-papeles .card >> nth=0')
+  await expect(page.locator('#sheet')).toContainText('Precio del CEDEAR')
+  await expect(page.locator('#sheet')).toContainText('Contra SPY')
+  await page.waitForTimeout(300)
+  await captura(page, '2-detalle', false)
+  await page.click('#sheet [data-cerrar]:visible')
+
+  await page.click('#ver-ventas')
+  await expect(page.locator('#sheet .lista-ventas .mv')).toHaveCount(P.NOW.sales.length)
+  await page.click('#sheet [data-cerrar]:visible')
+
+  // u$s → $ y tilde «Con dividendos»
+  await page.click('#moneda [data-moneda="ARS"]')
+  await expect(page.locator('#t-valor')).toHaveText(/^\$ [\d.]+$/)
+  await page.locator('#v-cartera .con-div').check()
+  await expect(page.locator('#t-resultado')).toContainText('Dividendos')
+  await captura(page, '3-cartera-pesos')
+  expect(errores).toEqual([])
+})
+
+test('Análisis: filtros, Contra SPY, tabla, tortas y mapa', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page)
+  await page.click('#pestanas [data-pestana="analisis"]')
+  await expect(page.locator('#vs')).toContainText('Tu cartera')
+  await expect(page.locator('#tabla-cierres tr')).not.toHaveCount(0)
+  await expect(page.locator('#mapa path').first()).toBeAttached({ timeout: 10_000 })
+  await expect(page.locator('#torta-sector svg')).toBeVisible()
+  await captura(page, '4-analisis')
+  await page.click('#filtros summary')
+  await page.click('#f-periodo [data-v="12"]')
+  await page.click('#f-sector button:has-text("Tecnología")')
+  await expect(page.locator('#f-resumen')).toHaveText('12 meses · Tecnología')
+  await page.click('#cierre-seg [data-v="m"]')
+  await expect(page.locator('#tabla-cierres th').first()).toHaveText('Mes')
+  await captura(page, '5-analisis-filtros')
+  expect(errores).toEqual([])
+})
+
+test('Dividendos: años, barras, calendario y tabla', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page)
+  await page.click('#pestanas [data-pestana="dividendos"]')
+  await expect(page.locator('#anios button')).toHaveCount(3) // Todos, 2025, 2026
+  await expect(page.locator('#d-barras rect').first()).toBeAttached()
+  await captura(page, '6-dividendos')
+  await page.click('#anios [data-anio="2026"]')
+  await expect(page.locator('#calendario .mo')).toHaveCount(12)
+  await page.click('#calendario .mo:not([disabled]) >> nth=0')
+  await expect(page.locator('#d-mes .mv').first()).toBeVisible()
+  await captura(page, '7-dividendos-2026')
+  expect(errores).toEqual([])
+})
+
+test('historial: la primera descarga se corta en 45 y sigue una hora después', async ({ page }) => {
+  const { contadores } = await preparar(page)
+  await cargarPlanilla(page)
+  await expect.poll(() => contadores.historial.length).toBe(45)
+  await page.click('#btn-archivo')
+  await expect(page.locator('#historial-estado')).toContainText('Pendientes')
+  await page.waitForTimeout(400)
+  await captura(page, '8-archivo', false)
+  await page.click('#sheet [data-cerrar]:visible')
+  // Una hora después, al volver a la app, sigue con el resto.
+  await page.clock.setFixedTime(new Date(HOY.getTime() + 61 * 60_000))
+  await page.reload()
+  await expect.poll(() => contadores.historial.length).toBeGreaterThan(45)
+  await expect.poll(() => new Set(contadores.historial).size).toBe(contadores.historial.length)
+  await page.click('#btn-archivo')
+  await expect(page.locator('#historial-estado')).not.toContainText('Pendientes')
+  await page.click('#sheet [data-cerrar]:visible')
+  await page.click('#pestanas [data-pestana="analisis"]')
+  // Con el historial completo, SPY tiene datos.
+  await expect(page.locator('#vs')).not.toContainText('Sin datos')
+  await expect(page.locator('#tabla-cierres')).not.toContainText('Sin datos')
+  await captura(page, '9-analisis-completo')
+})
+
+test('errores en la planilla: franja con acceso a la ventana', async ({ page }) => {
+  await preparar(page)
+  await page.goto('/')
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
+  await selector.setFiles('ejemplo/cartera-ejemplo-con-errores.xlsx')
+  await expect(page.locator('#franja-errores')).toBeVisible()
+  await page.click('#btn-ver-errores')
+  await expect(page.locator('#tabla-errores tr').nth(1)).toBeVisible()
+  await page.waitForTimeout(400)
+  await captura(page, '10-errores')
+})

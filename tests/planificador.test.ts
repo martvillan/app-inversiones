@@ -40,7 +40,7 @@ describe('planificador de Tiingo', () => {
     let e = encolar(ESTADO_INICIAL, entrada)
     expect(e.cola.length).toBe(79)
     expect(e.tanda).toBe('2026-11-30')
-    expect(e.cola.every((p) => p.desde === '2024-05-10' && p.hasta === '2026-11-30')).toBe(true)
+    expect(e.cola.every((p) => p.desde === '2024-05-03' && p.hasta === '2026-11-30')).toBe(true)
 
     const t0 = Date.UTC(2026, 11, 21, 10)
     e = simular(e, cob, t0)
@@ -79,7 +79,7 @@ describe('planificador de Tiingo', () => {
     e = encolar(e, { tickers: conNuevo, primeraFecha: '2024-05-10', fechasOperacion: ['2024-05-10'], hoy: '2027-01-02', cobertura: cob })
     expect(e.tanda).toBe('2026-12-31')
     expect(e.cola.length).toBe(80)
-    expect(e.cola.find((p) => p.ticker === 'NUEVO')).toEqual({ ticker: 'NUEVO', desde: '2024-05-10', hasta: '2026-12-31' })
+    expect(e.cola.find((p) => p.ticker === 'NUEVO')).toEqual({ ticker: 'NUEVO', desde: '2024-05-03', hasta: '2026-12-31' })
     expect(e.cola.find((p) => p.ticker === 'SPY')).toEqual({ ticker: 'SPY', desde: '2026-12-01', hasta: '2026-12-31' })
   })
 
@@ -87,7 +87,7 @@ describe('planificador de Tiingo', () => {
     const cob: Record<string, Cobertura[]> = Object.fromEntries(TICKERS.map((t) => [t, [{ desde: '2024-05-10', hasta: '2026-11-30' }]]))
     let e: EstadoTiingo = { ...ESTADO_INICIAL, tanda: '2026-11-30' }
     e = encolar(e, { tickers: TICKERS, primeraFecha: '2024-05-10', fechasOperacion: ['2024-05-10', '2026-12-15'], hoy: '2026-12-21', cobertura: cob })
-    expect(e.cola).toEqual([{ ticker: 'SPY', desde: '2026-12-15', hasta: '2026-12-15' }])
+    expect(e.cola).toEqual([{ ticker: 'SPY', desde: '2026-12-08', hasta: '2026-12-15' }])
     // Ya encolado: no se repite.
     e = encolar(e, { tickers: TICKERS, primeraFecha: '2024-05-10', fechasOperacion: ['2024-05-10', '2026-12-15'], hoy: '2026-12-21', cobertura: cob })
     expect(e.cola.length).toBe(1)

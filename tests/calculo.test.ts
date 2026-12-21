@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { instantaneas, fechasDeCierre } from '../src/calculo/cierres'
 import { ordenar, recorrer, resultadoPapel, resultadoSPY, type Fuentes, type Mov } from '../src/calculo/historia'
 import { cambiosDeRatio, ratioEn } from '../src/calculo/ratios'
+import { prototipo } from './prototipo'
 import { cierresAnuales, dividendos12Meses, resultadoPeriodo, todos, totalesCartera } from '../src/calculo/periodos'
 
 const mov = (fila: number, fecha: string, operacion: Mov['operacion'], ticker: string, cantidad: number, montoARS = 0, comisionARS = 0, ccl = 1000, montoUSD = 0): Mov => ({
@@ -80,20 +80,7 @@ describe('cálculos con números a mano', () => {
 
 describe('contra el prototipo (datos inventados)', () => {
   // Se ejecuta el cálculo del prototipo tal cual y se compara.
-  const html = readFileSync('docs/prototipo.html', 'utf8')
-  const desde = html.indexOf('/* ================= Datos inventados')
-  const hasta = html.indexOf('const SNAP')
-  const fin = html.indexOf('\n', hasta)
-  const codigo = html.slice(desde, fin)
-  const P = new Function(`${codigo}; return { CAT, MOV, SPYDIV, at, NOW, SNAP, HOY };`)() as {
-    CAT: Record<string, [string, string, string, number]>
-    MOV: { date: string; op: string; t: string; q?: number; ars?: number; com?: number; ccl: number; usd?: number }[]
-    SPYDIV: [string, number][]
-    at: (t: string, d: string) => number
-    NOW: { P: Record<string, Record<string, number>>; sales: { res: number }[] }
-    SNAP: { d: string; P: Record<string, Record<string, number>> }[]
-    HOY: string
-  }
+  const P = prototipo()
   const movs: Mov[] = ordenar(
     P.MOV.map((m, i) =>
       m.op === 'D'

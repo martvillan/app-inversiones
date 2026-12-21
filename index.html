@@ -2,77 +2,191 @@
 <html lang="es-AR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#1f4e79" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#16161a" />
+    <meta name="color-scheme" content="dark" />
     <meta name="referrer" content="no-referrer" />
-    <title>CEDEARs — prueba técnica</title>
+    <title>CEDEARs</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icono.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icono-192.png" />
   </head>
   <body>
-    <div id="aviso-version" class="aviso" hidden>
-      Hay una versión nueva de la app.
-      <button id="btn-actualizar-version" type="button">Actualizar</button>
+    <div id="app">
+      <div class="top">
+        <div class="row1">
+          <span class="ttl">CEDEARs</span>
+          <span class="chip"><small>CCL</small><span id="ccl-hoy">Sin datos</span></span>
+          <div class="seg cur" id="moneda" aria-label="Moneda">
+            <button type="button" data-moneda="USD">u$s</button><button type="button" data-moneda="ARS">$</button>
+          </div>
+          <button type="button" class="icono" id="btn-archivo" aria-label="Archivo y fuentes">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V8h4.5"></path></svg>
+            <span class="punto" id="punto-archivo" hidden></span>
+          </button>
+        </div>
+        <div class="seg" id="pestanas">
+          <button type="button" data-pestana="cartera">Cartera</button>
+          <button type="button" data-pestana="analisis">Análisis</button>
+          <button type="button" data-pestana="dividendos">Dividendos</button>
+        </div>
+      </div>
+
+      <div id="aviso-version" class="franja" hidden>
+        <span>Hay una versión nueva de la app.</span>
+        <button id="btn-actualizar-version" type="button">Actualizar</button>
+      </div>
+      <div id="franja-permiso" class="franja" hidden>
+        <span id="franja-permiso-texto"></span>
+        <button id="btn-permitir" type="button">Permitir acceso</button>
+      </div>
+      <div id="franja-errores" class="franja alerta" hidden>
+        <span id="franja-errores-texto"></span>
+        <button id="btn-ver-errores" type="button">Ver</button>
+      </div>
+
+      <section id="inicio" class="panel" hidden>
+        <div class="ptitle">Planilla</div>
+        <p class="cap" id="inicio-texto">Sin datos</p>
+        <button type="button" class="boton" id="btn-elegir-inicio">Elegir archivo</button>
+      </section>
+
+      <section id="v-cartera">
+        <div class="cols">
+          <div>
+            <div class="panel">
+              <div class="phead estrecho">
+                <span class="lbl">Valor de la cartera</span>
+                <label class="tick"><input type="checkbox" class="con-div" />Con dividendos</label>
+              </div>
+              <div class="big" id="t-valor">Sin datos</div>
+              <div id="t-resultado"></div>
+            </div>
+          </div>
+          <div>
+            <div class="lhead"><span class="ptitle">Papeles</span><span class="lbl" id="n-papeles"></span></div>
+            <div class="seg orden" id="orden" aria-label="Ordenar">
+              <button type="button" data-orden="az">A-Z</button><button type="button" data-orden="tamano">Tamaño</button><button type="button" data-orden="resultado">Resultado</button>
+            </div>
+            <div id="lista-papeles"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="v-analisis" hidden>
+        <details class="panel" id="filtros">
+          <summary><span class="ptitle">Filtros</span><span class="fsum" id="f-resumen"></span></summary>
+          <div class="fbody">
+            <div class="fl">Período</div><div class="chips" id="f-periodo"></div>
+            <div class="fl">Papeles</div><div class="chips" id="f-estado"></div>
+            <div class="fl">Sector</div><div class="chips" id="f-sector"></div>
+            <div class="fl">País</div><div class="chips" id="f-pais"></div>
+            <div class="fl">Papel</div><div class="chips" id="f-papel"></div>
+            <label class="tick espaciado"><input type="checkbox" class="con-div" />Con dividendos</label>
+          </div>
+        </details>
+        <div class="panel">
+          <div class="phead"><span class="ptitle">Contra SPY</span><span class="lbl" id="vs-periodo"></span></div>
+          <div class="vs" id="vs"></div>
+          <div id="vs-dif"></div>
+        </div>
+        <div class="panel">
+          <div class="ptitle">Evolución contra SPY</div>
+          <svg class="ch espaciado" id="evo" role="img" aria-label="Valor de la cartera y de SPY en el tiempo"></svg>
+          <div class="legend"><span><i class="acento"></i>Tu cartera</span><span><i class="spy"></i>SPY</span><span><i class="gris"></i>Invertido</span></div>
+          <div class="readout" id="evo-lectura"></div>
+        </div>
+        <div class="panel">
+          <div class="phead">
+            <span class="ptitle">Resultado por período</span>
+            <div class="seg fijo" id="cierre-seg"><button type="button" data-v="m">Mensual</button><button type="button" data-v="a">Anual</button></div>
+          </div>
+          <div class="scroll"><table id="tabla-cierres"></table></div>
+        </div>
+        <div class="grid2">
+          <div class="panel"><div class="ptitle mb">Por sector</div><div class="pie" id="torta-sector"></div></div>
+          <div class="panel"><div class="ptitle mb">Por papel</div><div class="pie" id="torta-papel"></div></div>
+        </div>
+        <div class="panel">
+          <div class="ptitle">Por país</div>
+          <svg id="mapa" role="img" aria-label="Mapa con el peso de cada país"></svg>
+          <div class="pl espaciado" id="mapa-lista"></div>
+        </div>
+      </section>
+
+      <section id="v-dividendos" hidden>
+        <div class="chips espaciado-grande" id="anios" aria-label="Año"></div>
+        <div class="panel">
+          <div class="phead estrecho"><span class="ptitle">Acumulado por papel</span><span class="lbl" id="d-total"></span></div>
+          <svg class="ch alto espaciado" id="d-barras" role="img" aria-label="Dividendos acumulados por papel"></svg>
+          <div class="readout" id="d-lectura"></div>
+        </div>
+        <div class="grid2">
+          <div class="panel">
+            <div class="ptitle mb" id="cal-titulo"></div>
+            <div id="calendario"></div>
+            <div id="d-mes" class="espaciado"></div>
+          </div>
+          <div class="panel">
+            <div class="ptitle mb">Por papel</div>
+            <div class="scroll"><table id="tabla-div"></table></div>
+          </div>
+        </div>
+      </section>
+
     </div>
 
-    <header>
-      <h1>CEDEARs <small>prueba técnica</small></h1>
-    </header>
+    <div class="ov" id="ov">
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+        <div class="grab"></div>
+        <div id="hoja-archivo" hidden>
+          <div class="sh">
+            <span class="nm"><b>Archivo y fuentes</b></span>
+            <button class="x" type="button" data-cerrar="1" aria-label="Cerrar">✕</button>
+          </div>
 
-    <main>
-      <section id="estado-archivo" class="estado">
-        <h2>Archivo</h2>
-        <p id="archivo-aviso-navegador" class="aviso-viejo" hidden>En este navegador hay que elegir el archivo cada vez.</p>
-        <p id="archivo-info"></p>
-        <p id="archivo-mensaje"></p>
-        <div id="diagnostico" hidden>
-          <p>Diagnóstico (no incluye datos de la planilla):</p>
-          <pre id="diagnostico-texto"></pre>
-          <button id="btn-copiar-diagnostico" type="button" class="secundario">Copiar diagnóstico</button>
-          <span id="diagnostico-copiado" class="tenue"></span>
+          <div class="sec">Planilla</div>
+          <p id="archivo-aviso-navegador" class="cap aviso" hidden>En este navegador hay que elegir el archivo cada vez.</p>
+          <div id="archivo-info"></div>
+          <p id="archivo-mensaje" class="mensaje"></p>
+          <div id="diagnostico" hidden>
+            <p class="cap">Diagnóstico (no incluye datos de la planilla)</p>
+            <pre id="diagnostico-texto"></pre>
+            <button id="btn-copiar-diagnostico" type="button" class="boton secundario">Copiar diagnóstico</button>
+            <span id="diagnostico-copiado" class="cap"></span>
+          </div>
+          <input id="input-archivo" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+          <div class="botones">
+            <button id="btn-elegir" type="button" class="boton">Elegir archivo</button>
+            <button id="btn-permitir-hoja" type="button" class="boton" hidden>Permitir acceso</button>
+            <button id="btn-releer" type="button" class="boton secundario" hidden>Volver a leer</button>
+          </div>
+
+          <div id="errores" hidden>
+            <div class="sec">Errores en la planilla</div>
+            <div class="scroll"><table id="tabla-errores"></table></div>
+          </div>
+          <div id="advertencias" hidden>
+            <div class="sec">Avisos</div>
+            <div id="lista-advertencias"></div>
+          </div>
+
+          <div class="sec">Precios de hoy</div>
+          <div id="precios-ccl"></div>
+          <div id="precios-info"></div>
+          <div id="precios-errores"></div>
+          <div class="botones"><button id="btn-precios" type="button" class="boton secundario">Actualizar precios</button></div>
+
+          <div class="sec">Historial</div>
+          <div id="historial-estado"></div>
+          <div id="ccl-historial-estado"></div>
+
+          <div class="sec">App</div>
+          <p class="cap" id="pie-app"></p>
         </div>
-        <input
-          id="input-archivo"
-          type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          hidden
-        />
-        <div class="botones">
-          <button id="btn-elegir" type="button">Elegir archivo</button>
-          <button id="btn-permitir" type="button" hidden>Permitir acceso</button>
-          <button id="btn-releer" type="button" hidden>Volver a leer</button>
-        </div>
-      </section>
-
-      <section id="estado-precios" class="estado">
-        <h2>Precios</h2>
-        <p id="precios-ccl"></p>
-        <p id="precios-info"></p>
-        <div id="precios-errores"></div>
-        <div class="botones">
-          <button id="btn-precios" type="button">Actualizar precios</button>
-        </div>
-      </section>
-
-      <section id="errores" hidden>
-        <h2>Errores en la planilla</h2>
-        <p>Se muestran igual los datos que se pudieron leer.</p>
-        <div class="tabla-envoltorio"><table id="tabla-errores"></table></div>
-      </section>
-
-      <section>
-        <h2>Catálogo</h2>
-        <div class="tabla-envoltorio"><table id="tabla-catalogo"></table></div>
-      </section>
-
-      <section>
-        <h2>Movimientos</h2>
-        <div class="tabla-envoltorio"><table id="tabla-movimientos"></table></div>
-      </section>
-    </main>
-
-    <footer id="pie"></footer>
+        <div id="hoja-dinamica"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

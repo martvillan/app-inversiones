@@ -11,6 +11,11 @@ import { mezclar } from '../relleno'
 
 export const POR_HORA = 45
 export const POR_DIA = 900
+/**
+ * Los rangos empiezan unos días antes de la fecha que se necesita: si esa
+ * fecha cae en un día sin mercado, el cierre que vale es el anterior.
+ */
+export const MARGEN_DIAS = 7
 const HORA_MS = 60 * 60 * 1000
 const DIA_MS = 24 * HORA_MS
 
@@ -111,7 +116,7 @@ export function encolar(e: EstadoTiingo, en: Entrada): EstadoTiingo {
         .sort((a, b) => (a.hasta < b.hasta ? 1 : -1))[0]
       if (!c) {
         // Sin historial, o la primera operación es anterior a lo guardado.
-        nuevos.push({ ticker: t, desde: en.primeraFecha, hasta: cierre })
+        nuevos.push({ ticker: t, desde: sumarDias(en.primeraFecha, -MARGEN_DIAS), hasta: cierre })
       } else if (c.hasta < cierre) {
         nuevos.push({ ticker: t, desde: sumarDias(c.hasta, 1), hasta: cierre })
       }
@@ -125,7 +130,7 @@ export function encolar(e: EstadoTiingo, en: Entrada): EstadoTiingo {
   // Operaciones con fecha no cubierta: solo SPY.
   const rangosSpy: Cobertura[] = [...(en.cobertura.SPY ?? []), ...cola.filter((p) => p.ticker === 'SPY')]
   const faltan = [...new Set(en.fechasOperacion)].filter((f) => f <= en.hoy && !cubre(rangosSpy, f)).sort()
-  if (faltan.length) cola.push({ ticker: 'SPY', desde: faltan[0], hasta: faltan[faltan.length - 1] })
+  if (faltan.length) cola.push({ ticker: 'SPY', desde: sumarDias(faltan[0], -MARGEN_DIAS), hasta: faltan[faltan.length - 1] })
 
   return { ...e, cola, tanda }
 }
