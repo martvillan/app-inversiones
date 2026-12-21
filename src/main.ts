@@ -14,6 +14,7 @@ import { detalle, listaVentas, pintarCartera } from './ui/cartera'
 import { iniciarDividendos, pintarDividendos } from './ui/dividendos'
 import { $, h, textoError, vaciar } from './ui/dom'
 import { cargarPrefs, guardarPrefs, prefs, type Pestana } from './ui/estado'
+import { aplicarTema } from './ui/tema'
 import { fecha as fechaAR, fechaHora, hora, hoyISO, pesos, usarCCL } from './ui/formato'
 import { redibujar } from './ui/graficos'
 import { abrir, hojaAbierta, iniciarHoja } from './ui/hoja'
@@ -364,6 +365,7 @@ async function avanzar() {
 
 async function iniciar() {
   cargarPrefs()
+  aplicarTema(prefs.tema)
   iniciarHoja()
   registrarServiceWorker($('aviso-version'), $<HTMLButtonElement>('btn-actualizar-version'))
   const pie = $('pie-app')
@@ -408,6 +410,13 @@ async function iniciar() {
     requestAnimationFrame(() => ($('errores').hidden ? $('archivo-mensaje') : $('errores')).scrollIntoView({ block: 'start' }))
   })
 
+  $('tema').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-tema]')
+    if (!b) return
+    prefs.tema = b.dataset.tema as typeof prefs.tema
+    aplicarTema(prefs.tema)
+    guardarPrefs()
+  })
   $('moneda').addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('[data-moneda]')
     if (!b) return

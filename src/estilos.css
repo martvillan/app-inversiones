@@ -2,6 +2,8 @@
    la CSP los bloquea. */
 [hidden] { display: none !important; }
 :root{color-scheme:dark;--accent:#7f5af0;--spy:#14b8a6;--del:#ef4444;--goal:#22c55e;--warn:#f59e0b;--r:14px;--bg:#16161a;--card:#1d1d22;--elev:#212127;--slot:#2a2a31;--border:#313139;--text:#ececf1;--sub:#9c9ca8}
+/* Tema OLED: fondo negro; tarjetas y paneles apenas más claros. Lo demás, igual. */
+:root[data-tema="oled"]{--bg:#000000;--card:#0e0e11;--elev:#141418}
 *{box-sizing:border-box;margin:0;padding:0;min-width:0}
 body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent;overflow-x:clip;min-height:100dvh;font-variant-numeric:tabular-nums}
 button,select{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
@@ -139,6 +141,7 @@ tr:last-child td{border-bottom:none}
 /* Ventana del archivo */
 #hoja-archivo p,#hoja-archivo>div>div{font-size:.9rem;margin:4px 0}
 .botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ajuste{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .boton{min-height:44px;padding:0 16px;border-radius:10px;background:var(--accent);color:#fff;font-weight:700}
 .boton.secundario{background:var(--slot);color:var(--text)}
 #inicio .boton{margin-top:12px}

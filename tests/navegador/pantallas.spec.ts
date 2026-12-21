@@ -148,3 +148,48 @@ test('errores en la planilla: franja con acceso a la ventana', async ({ page }) 
   await page.waitForTimeout(400)
   await captura(page, '10-errores')
 })
+
+test('tema OLED: fondo negro, tarjetas visibles, barra de estado y se mantiene al reabrir', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page)
+  const fondo = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const barra = () => page.locator('meta[name="theme-color"]').getAttribute('content')
+  expect(await fondo()).toBe('rgb(22, 22, 26)')
+  expect(await barra()).toBe('#16161a')
+
+  await page.click('#btn-archivo')
+  await expect(page.locator('#tema button.on')).toHaveText('Oscuro')
+  await page.click('#tema [data-tema="oled"]')
+  await expect(page.locator('#tema button.on')).toHaveText('OLED')
+  expect(await fondo()).toBe('rgb(0, 0, 0)')
+  expect(await barra()).toBe('#000000')
+  await captura(page, 'oled-configuracion', false)
+  await page.click('#sheet [data-cerrar]:visible')
+  await expect(page.locator('.ov.show')).toHaveCount(0)
+
+  // Tarjetas y paneles apenas más claros que el fondo, con los bordes de siempre.
+  const tarjeta = page.locator('#lista-papeles .card').first()
+  expect(await tarjeta.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(14, 14, 17)')
+  expect(await tarjeta.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe('rgb(49, 49, 57)')
+  await captura(page, 'oled-cartera')
+  for (const p of ['analisis', 'dividendos']) {
+    await page.click(`#pestanas [data-pestana="${p}"]`)
+    const panel = page.locator(`#v-${p} .panel`).first()
+    expect(await panel.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(14, 14, 17)')
+    await captura(page, `oled-${p}`)
+  }
+
+  // Cerrar y reabrir: sigue en OLED desde el primer dibujo.
+  await page.reload()
+  expect(await page.evaluate(() => document.documentElement.dataset.tema)).toBe('oled')
+  expect(await barra()).toBe('#000000')
+  expect(await fondo()).toBe('rgb(0, 0, 0)')
+  await page.click('#btn-archivo')
+  await expect(page.locator('#tema button.on')).toHaveText('OLED')
+
+  // Volver a Oscuro.
+  await page.click('#tema [data-tema="oscuro"]')
+  expect(await fondo()).toBe('rgb(22, 22, 26)')
+  expect(await barra()).toBe('#16161a')
+  expect(errores).toEqual([])
+})
