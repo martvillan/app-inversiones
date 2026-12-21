@@ -5,6 +5,14 @@ import { planillaDe, TITULOS_CAT, TITULOS_MOV, type Valor } from '../generar'
 import { prototipo } from '../prototipo'
 
 export const P = prototipo()
+/**
+ * Países en inglés, como en la columna Location de un catálogo real (el
+ * prototipo los trae en español): Estados Unidos y Reino Unido en inglés.
+ */
+export const PAISES_EN_INGLES: Record<string, string> = Object.fromEntries([
+  ...Object.entries(P.CAT).filter(([, c]) => c[2] === 'Estados Unidos').map(([t]) => [t, 'United States']),
+  ['KO', 'United Kingdom'], // inventado: para probar un segundo país en inglés
+])
 export const FUERA_DE_MOVIMIENTOS = ['AL30', 'GD30', 'YPFD']
 const fechaAR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
 
@@ -15,7 +23,7 @@ const fechaAR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.s
  * con texto arriba y filas arrastradas
  * con «Compra» al final.
  */
-export function planillaPrototipo(): Uint8Array {
+export function planillaPrototipo(paises: Record<string, string> = PAISES_EN_INGLES): Uint8Array {
   // Títulos en la fila 3, con texto arriba (como la planilla real).
   const mov: Valor[][] = [['Mis inversiones (datos inventados)'], ['', '', 'nota de prueba'], [...TITULOS_MOV]]
   for (const m of P.MOV) {
@@ -26,7 +34,7 @@ export function planillaPrototipo(): Uint8Array {
   for (let i = 0; i < 5; i++) mov.push(['', '', '', '', '', { f: `ROUND(D${mov.length + 1}*E${mov.length + 1}*0.006,2)`, v: 0 }, 'Compra', ''])
   const cat: Valor[][] = [[...TITULOS_CAT]]
   Object.entries(P.CAT).forEach(([t, [empresa, sector, pais, ratio]], i) =>
-    cat.push([t, empresa, i === 0 ? { horas: Number(ratio) + 1 / 60 } : `${ratio}:1`, sector, pais]),
+    cat.push([t, empresa, i === 0 ? { horas: Number(ratio) + 1 / 60 } : `${ratio}:1`, sector, paises[t] ?? pais]),
   )
   // Papeles del Catálogo que no están en Movimientos (como bonos y acciones
   // argentinas): nunca se piden.

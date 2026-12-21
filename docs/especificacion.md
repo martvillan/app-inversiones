@@ -52,11 +52,12 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
 | Ticker | El de EE.UU. Une las dos hojas. Obligatorio y sin repetir. |
 | Name | Empresa. |
 | Industry | Sector. Texto libre. |
-| Location | País. Texto libre. Los ETF llevan su propio país (por ejemplo, Brasil para un ETF de Brasil). |
+| Location | País, en inglés o en español (por ejemplo, United States o Estados Unidos), sin distinguir mayúsculas ni tildes. Los ETF llevan su propio país (por ejemplo, Brasil para un ETF de Brasil). |
 | Ratio | CEDEARs por acción, siempre el vigente, mayor que 0. Formato "700:1": se toma el número antes de ":". |
 
 - **Ratio:** también se acepta un número solo.
 - Si Google Sheets guardó "700:1" como hora o duración (700:01:00), se recupera el 700 a partir de las horas, sin los minutos.
+- **País no reconocido:** si el país de un papel de Movimientos no está en la tabla de países (`src/paises.ts`: los del mapa mundial más lugares frecuentes sin dibujo, como Hong Kong, Singapore, Bermuda o Cayman Islands), la ventana del archivo avisa «País no reconocido: X (papeles: …)» y el ícono del archivo muestra el punto. No impide nada: el papel se cuenta igual y en la lista del mapa aparece con punto gris.
 
 ### 3.2 Movimientos
 
@@ -113,10 +114,10 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
   - **Ticker nuevo en Movimientos (o en el relleno):** su historial completo se pide en la próxima tanda mensual, junto con todos los demás (nunca suelto, para no delatarlo). Hasta entonces, sus cierres pasados quedan «Sin datos».
   - Los tickers se piden en orden aleatorio, mezclados con los de relleno.
 - **Qué tickers se piden:** los papeles que aparecen en Movimientos (incluidos los ya vendidos y los que solo tienen dividendos), SPY y el relleno. El resto del Catálogo (por ejemplo, bonos o acciones argentinas que nunca se operaron) no se consulta.
-- **Relleno**, para que las fuentes no puedan deducir la cartera; nunca se muestra:
+- **Relleno**, para que las fuentes no puedan deducir la cartera; no se muestra en Cartera, Análisis ni Dividendos:
   - sale de la hoja «Relleno» de la planilla (sección 3.3) o, si no existe o está vacía, de una lista fija de 50 acciones y ETF populares de EE.UU.;
   - los tickers de relleno que coinciden con papeles de Movimientos (y SPY) no cuentan como relleno;
-  - la ventana del archivo muestra cuántos se usaron y de dónde salieron.
+  - la ventana del archivo muestra cuántos se usaron, de dónde salieron (hoja «Relleno» o lista fija) y la lista de esos tickers, de la A a la Z.
   - Con menos papeles en el Catálogo consultado, la cobertura depende del relleno: conviene que tenga bastantes tickers.
 - **Límite de Finnhub (60 consultas por minuto):** los precios se piden de a 40. Los tickers que Finnhub no responde por el límite usan data912 mientras tanto y se vuelven a pedir una vez, un minuto después, también en orden aleatorio.
 - **CCL de fechas pasadas (ArgentinaDatos):** se pide como máximo una vez por día, cuando faltan fechas. Solo se piden fechas: nada de la cartera.
@@ -135,14 +136,14 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 - **Valor** = acciones × precio de hoy.
 - **Precio del CEDEAR (ARS)** = precio de hoy ÷ ratio × CCL de hoy.
 - **Precio promedio (u$s por acción)** = costo ÷ acciones.
-- **Resultado del papel** = valor − costo (+ dividendos del papel, si la tilde «Con dividendos» está marcada). El % es sobre el costo.
+- **Resultado del papel** = valor − costo + dividendos del papel. El % es sobre el costo. (En Análisis, los dividendos cuentan solo con la tilde «Con dividendos».)
 - **Rendimiento por dividendos** = dividendos de los últimos 12 meses ÷ costo.
 - **Ratio en fechas pasadas:** cuando hay un cambio de ratio (compra con monto 0), el ratio anterior = ratio actual × cantidad antes ÷ cantidad después. Se usa para valuar fechas anteriores al cambio.
 
 ### 5.2 Cartera
 
-- **Resultado** = resultado de los papeles actuales + resultado de las ventas (+ dividendos, si la tilde está marcada). El % es sobre el total comprado.
-- La tilde «Con dividendos» es una sola para toda la app y cambia todos los resultados.
+- **Resultado** = resultado de los papeles actuales + resultado de las ventas + dividendos. El % es sobre el total comprado.
+- Cartera incluye siempre los dividendos (en el total, en cada papel y en su comparación contra SPY). La tilde «Con dividendos» está solo en los filtros de Análisis y cambia solo los resultados de Análisis.
 - **Papel en cartera sin precio de hoy:** queda fuera de los totales con su valor y su costo actual (lo invertido en lo que todavía se tiene), así no aparece una pérdida falsa.
   - Valor de la cartera y Cartera suman los demás papeles.
   - Lo ya realizado de ese papel (ventas y dividendos cobrados) cuenta igual.
@@ -154,12 +155,12 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 - **SPY equivalentes de una compra** = Monto ARS ÷ CCL ÷ cierre de SPY ese día. Las compras por cambio de ratio suman 0.
 - **Venta:** se vende la misma proporción de SPY equivalentes, al cierre de SPY de ese día, descontando el mismo % de comisión de la venta real.
-- **Dividendos de SPY** = SPY equivalentes en tenencia × dividendo por acción, en cada fecha ex-dividendo (la que informa Tiingo): lo cobra quien tenía SPY equivalentes al empezar ese día. Cuentan solo si la tilde está marcada.
+- **Dividendos de SPY** = SPY equivalentes en tenencia × dividendo por acción, en cada fecha ex-dividendo (la que informa Tiingo): lo cobra quien tenía SPY equivalentes al empezar ese día. En Cartera cuentan siempre; en Análisis, solo si la tilde está marcada.
 - **Resultado SPY:** misma fórmula que la cartera.
 
 ### 5.4 Por período (mes o año)
 
-- **Resultado** = valor al cierre − valor al cierre anterior − compras del período + ventas del período (+ dividendos del período, si la tilde está marcada).
+- **Resultado** = valor al cierre − valor al cierre anterior − compras del período + ventas del período (+ dividendos del período, si la tilde de Análisis está marcada).
 - **%** = resultado ÷ (valor al cierre anterior + compras del período).
 - Igual para SPY.
 
@@ -171,9 +172,13 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pestañas.
 
+- **Título:** en el teléfono, solo el ícono de la app (el texto no entra). En pantallas de 700 px o más (computadora), ícono más «Inversiones».
+
+- **Montos:** en u$s, siempre con dos decimales (u$s 12,34), en todas las pantallas, incluidos los dividendos. En pesos, sin decimales ($ 1.235). Los % con un decimal. Un monto menor a medio centavo (en $, a medio peso) se muestra como cero, sin signo y en gris. Las marcas del eje de los gráficos son compactas (u$s 12 k); al tocar el gráfico, los valores van con centavos.
+
 ### 6.1 Cartera
 
-- **Panel:** valor de la cartera; tilde «Con dividendos»; Resultado (monto y %); debajo, Cartera y Ventas (tocar Ventas abre la lista de ventas con su resultado); Dividendos solo con la tilde marcada.
+- **Panel:** valor de la cartera; Resultado (monto y %, con dividendos); debajo, Cartera, Ventas (tocar Ventas abre la lista de ventas con su resultado) y Dividendos. Sin tilde: Cartera incluye siempre los dividendos.
 - **Aviso:** si hay papeles en cartera sin precio, debajo del valor: «Sin precio: X, Y (no incluidos en el total)».
 - **Papeles:** solo los actuales. Orden: A-Z (por ticker), Tamaño, Resultado.
   - Cada fila: ticker, empresa, `x,x% cartera`, valor, resultado y %.
@@ -187,12 +192,12 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 
 ### 6.2 Análisis
 
-- **Filtros** en un panel que se abre y se cierra; cerrado muestra un resumen. Período (Todo, Este año, 12 meses, 6 meses), Papeles (Todos, Actuales, Vendidos), y Sector, País y Papel con selección múltiple. La tilde «Con dividendos» también está acá. Los filtros afectan todo lo de la pestaña.
+- **Filtros** en un panel que se abre y se cierra; cerrado muestra un resumen. Período (Todo, Este año, 12 meses, 6 meses), Papeles (Todos, Actuales, Vendidos), y Sector, País y Papel con selección múltiple. La tilde «Con dividendos» está solo acá. Los filtros afectan todo lo de la pestaña.
 - **Contra SPY:** tu cartera y SPY (monto y %) y Diferencia, para el período y los filtros elegidos.
 - **Evolución:** líneas mensuales de tu cartera, SPY e invertido. Tocando el gráfico se ven los valores de cada fecha.
-- **Resultado por período:** tabla mensual o anual con valor al cierre, resultado, % y % de SPY.
-- **Tortas** por sector y por papel (por papel: los 9 más grandes y «Otros»).
-- **Mapa** por país con color según el peso, y lista con los %.
+- **Resultado por período:** tabla mensual o anual con valor al cierre, resultado, % y % de SPY. El año y el mes actuales se muestran como los demás (sin «en curso») y se valúan con los precios de hoy.
+- **Tortas** por sector y por papel (por papel: los 9 más grandes y «Otros»). Debajo de la lista por papel, «Ver todos» despliega cada papel de Otros con su %, con punto gris.
+- **Mapa** por país en un solo violeta (el acento), más intenso cuanto mayor el %: el país más pesado va pleno y ninguno con papeles baja del 25 % de intensidad. Los países sin papeles quedan en gris oscuro. Lista con los %; cada punto tiene el mismo color que su país en el mapa (gris si el país no se reconoce). Los lugares reconocidos sin dibujo en el mapa (por ejemplo, Hong Kong) solo aparecen en la lista.
 
 ### 6.3 Dividendos
 
@@ -207,11 +212,12 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - Botones y zonas táctiles de al menos 44 px; números alineados; mismas etiquetas en toda la app.
 - Gráficos dibujados en SVG dentro de la app. Mapa con una librería libre instalada con npm (el prototipo usa el mapa mundial de jsvectormap, licencia MIT).
 - Cuando no hay datos: «Sin datos».
-- **Ícono:** cuadrado #16161a con esquinas redondeadas, una línea de evolución clara (#ececf1) y un punto violeta (#7f5af0) al final. Fuente: `public/icono.svg`; los PNG se generan con `scripts/iconos.mjs`:
-  - 192 y 512 px;
-  - favicon de 32 px;
-  - apple-touch-icon de 180 px, a sangre;
-  - versión maskable para Android (192 y 512 px): fondo #16161a a sangre, sin esquinas, con el dibujo achicado al 80 % para que entre en la zona segura.
+- **Ícono:** cuadrado #16161a con esquinas redondeadas, una línea de evolución clara (#ececf1) y un punto violeta (#7f5af0) al final. Diseño en `scripts/icono-dibujo.mjs`; `scripts/iconos.mjs` genera `public/icono.svg` y los PNG (con `--vistas`, también vistas recortadas en círculo en `docs/iconos/`):
+  - el dibujo (línea y punto) se centra por el menor círculo que lo contiene y se achica para que entre completo, con margen, en un recorte redondo;
+  - común (192 y 512 px, favicon de 32 px): el dibujo llega a ~44 de 120 desde el centro, dentro del círculo inscripto (60);
+  - apple-touch-icon de 180 px: igual, a sangre;
+  - maskable para Android (192 y 512 px): fondo #16161a a sangre, sin esquinas; el dibujo llega a ~30 de 120, dentro del círculo central que muestra Android (72 de 108 dp: radio 40 de 120).
+- **Nombre de la app** (instalada y título de la página): «Inversiones».
 - `theme_color` y `background_color` del manifest: #16161a.
 - **Tema** (Configuración, en la ventana del ícono del archivo): Oscuro u OLED.
   - OLED: fondo #000000; tarjetas y paneles apenas más claros (#0e0e11) con los bordes de siempre. Textos, acento, verde, rojo y gráficos no cambian.

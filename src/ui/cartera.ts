@@ -16,10 +16,13 @@ export function insignia(t: string): HTMLSpanElement {
 
 const nombre = (m: Modelo, t: string) => m.catalogo.get(t)?.empresa ?? t
 
+/** Cartera incluye siempre los dividendos; la tilde «Con dividendos» es solo de Análisis. */
+const CON_DIV = true
+
 export function pintarCartera(m: Modelo) {
   const todas = [...m.ahora.posiciones.values()]
   const act = todas.filter((p) => p.abierta)
-  const t = totalesCartera(m.ahora, prefs.conDiv)
+  const t = totalesCartera(m.ahora, CON_DIV)
   $('t-valor').textContent = dinero(t.valor)
   const r = h(
     'div',
@@ -38,11 +41,11 @@ export function pintarCartera(m: Modelo) {
     r,
     kv('Cartera', dinero(t.cartera, true), clase(t.cartera)),
     ventas,
-    prefs.conDiv ? kv('Dividendos', dinero(t.dividendos, true), clase(t.dividendos)) : null,
+    kv('Dividendos', dinero(t.dividendos, true), clase(t.dividendos)),
   )
 
   document.querySelectorAll<HTMLButtonElement>('#orden button').forEach((b) => b.classList.toggle('on', b.dataset.orden === prefs.orden))
-  const rp = (p: Posicion) => resultadoPapel(p, prefs.conDiv)
+  const rp = (p: Posicion) => resultadoPapel(p, CON_DIV)
   const orden =
     prefs.orden === 'az'
       ? (a: Posicion, b: Posicion) => a.ticker.localeCompare(b.ticker, 'en')
@@ -76,8 +79,8 @@ export function detalle(m: Modelo, t: string) {
   const ratio = c.ratio
   const acciones = ratio ? p.cantidad / ratio : null
   const d12 = dividendos12Meses(m.movs, t, m.hoy)
-  const r = resultadoPapel(p, prefs.conDiv)
-  const sr = resultadoSPY(p, prefs.conDiv)
+  const r = resultadoPapel(p, CON_DIV)
+  const sr = resultadoSPY(p, CON_DIV)
   const dif = r === null || sr === null ? null : r - sr
 
   const svg = s('svg', { class: 'ch ch-detalle', role: 'img', 'aria-label': `Valor de ${c.empresa} y de SPY en el tiempo` }) as SVGSVGElement

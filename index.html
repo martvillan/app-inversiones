@@ -8,7 +8,7 @@
     <!-- Aplica el tema guardado antes de dibujar (sin destello). -->
     <script src="./tema.js"></script>
     <meta name="referrer" content="no-referrer" />
-    <title>CEDEARs</title>
+    <title>Inversiones</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icono.svg" type="image/svg+xml" />
     <link rel="icon" href="./favicon-32.png" type="image/png" sizes="32x32" />
@@ -18,7 +18,7 @@
     <div id="app">
       <div class="top">
         <div class="row1">
-          <span class="ttl">CEDEARs</span>
+          <h1 class="ttl" aria-label="Inversiones"><img src="./icono.svg" alt="" width="32" height="32" /><span>Inversiones</span></h1>
           <span class="chip"><small>CCL</small><span id="ccl-hoy">Sin datos</span></span>
           <div class="seg cur" id="moneda" aria-label="Moneda">
             <button type="button" data-moneda="USD">u$s</button><button type="button" data-moneda="ARS">$</button>
@@ -60,7 +60,6 @@
             <div class="panel">
               <div class="phead estrecho">
                 <span class="lbl">Valor de la cartera</span>
-                <label class="tick"><input type="checkbox" class="con-div" />Con dividendos</label>
               </div>
               <div class="big" id="t-valor">Sin datos</div>
               <div id="t-resultado"></div>
@@ -179,6 +178,7 @@
             <div class="scroll"><table id="tabla-control"></table></div>
           </details>
           <p class="cap" id="relleno-info"></p>
+          <p class="cap tickers" id="relleno-lista"></p>
 
           <div class="sec">Precios de hoy</div>
           <div id="precios-ccl"></div>

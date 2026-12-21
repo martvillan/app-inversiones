@@ -1,6 +1,6 @@
 // Pantallas con los datos inventados del prototipo y las fuentes simuladas.
 import { expect, test, type Page } from '@playwright/test'
-import { FUERA_DE_MOVIMIENTOS, P, planillaPrototipo, simularFuentes } from './simulacion'
+import { FUERA_DE_MOVIMIENTOS, P, PAISES_EN_INGLES, planillaPrototipo, simularFuentes } from './simulacion'
 
 const CAPTURAS = process.env.CAPTURAS // carpeta para guardar capturas (opcional)
 const HOY = new Date(`${P.HOY}T12:00:00-03:00`)
@@ -20,10 +20,10 @@ async function preparar(page: Page, sinPrecio: string[] = []) {
   return { errores, contadores }
 }
 
-async function cargarPlanilla(page: Page) {
+async function cargarPlanilla(page: Page, paises?: Record<string, string>) {
   await page.goto('/')
   const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
-  await selector.setFiles({ name: 'cartera.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(planillaPrototipo()) })
+  await selector.setFiles({ name: 'cartera.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(planillaPrototipo(paises)) })
   await expect(page.locator('#v-cartera')).toBeVisible()
 }
 
@@ -36,11 +36,11 @@ test('Cartera, detalle y ventas', async ({ page }) => {
   await cargarPlanilla(page)
   const abiertos = Object.values(P.NOW.P).filter((p) => p.q > 0).length
   await expect(page.locator('#lista-papeles .card')).toHaveCount(abiertos)
-  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+$/)
+  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
   await expect(page.locator('#ccl-hoy')).toHaveText('$ 1.748')
-  // Los de relleno se piden pero no se muestran.
+  // Los de relleno se piden pero no se muestran en las pestañas (solo en la ventana del archivo).
   await expect.poll(() => contadores.precios.length).toBeGreaterThan(abiertos)
-  await expect(page.locator('body')).not.toContainText('PEP')
+  for (const v of ['#v-cartera', '#v-analisis', '#v-dividendos']) await expect(page.locator(v)).not.toContainText('PEP')
   await captura(page, '1-cartera')
 
   await page.click('#lista-papeles .card >> nth=0')
@@ -60,20 +60,19 @@ test('Cartera, detalle y ventas', async ({ page }) => {
   await expect(page.locator('#ov')).not.toHaveClass(/show/)
   expect(await page.evaluate(() => history.state)).toBeNull()
 
-  // Panel: con la tilde, «Cartera» no cambia (sin dividendos) y
-  // «Dividendos» son todos los cobrados.
-  const cartera = () => page.locator('#t-resultado .kv', { hasText: 'Cartera' }).locator('b').innerText()
-  const sinTilde = await cartera()
-  await page.locator('#v-cartera .con-div').check()
-  expect(await cartera()).toBe(sinTilde)
+  // Panel: sin tilde; Dividendos siempre visible, con centavos, y el
+  // Resultado los incluye siempre.
+  await expect(page.locator('#v-cartera .con-div')).toHaveCount(0)
   const totalDiv = Object.values(P.NOW.P).reduce((a, p) => a + p.div, 0)
-  await expect(page.locator('#t-resultado .kv', { hasText: 'Dividendos' }).locator('b')).toHaveText(`+u$s ${Math.round(totalDiv).toLocaleString('es-AR')}`)
-  await page.locator('#v-cartera .con-div').uncheck()
+  const u2 = (x: number) => x.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  await expect(page.locator('#t-resultado .kv', { hasText: 'Dividendos' }).locator('b')).toHaveText(`+u$s ${u2(totalDiv)}`)
+  // Montos en u$s con dos decimales en todas las pantallas.
+  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
+  await expect(page.locator('#lista-papeles .card .am b').first()).toHaveText(/^u\$s [\d.]+,\d\d$/)
 
-  // u$s → $ y tilde «Con dividendos»
+  // u$s → $: pesos sin decimales.
   await page.click('#moneda [data-moneda="ARS"]')
   await expect(page.locator('#t-valor')).toHaveText(/^\$ [\d.]+$/)
-  await page.locator('#v-cartera .con-div').check()
   await expect(page.locator('#t-resultado')).toContainText('Dividendos')
   await captura(page, '3-cartera-pesos')
   expect(errores).toEqual([])
@@ -87,7 +86,39 @@ test('Análisis: filtros, Contra SPY, tabla, tortas y mapa', async ({ page }) =>
   await expect(page.locator('#tabla-cierres tr')).not.toHaveCount(0)
   await expect(page.locator('#mapa path').first()).toBeAttached({ timeout: 10_000 })
   await expect(page.locator('#torta-sector svg')).toBeVisible()
+  // Mapa: Estados Unidos y Reino Unido (en inglés en el Catálogo) se pintan
+  // de violeta; los países sin papeles quedan en gris oscuro.
+  const fondo = 'rgb(42, 42, 49)'
+  for (const k of ['US', 'GB', 'AR', 'BR']) await expect(page.locator(`#mapa path[data-pais="${k}"]`)).not.toHaveAttribute('fill', '#2a2a31')
+  await expect(page.locator('#mapa path[data-pais="FR"]')).toHaveAttribute('fill', '#2a2a31')
+  await expect(page.locator('#mapa path[data-pais="US"]')).toHaveAttribute('fill', '#7f5af0') // el mayor, pleno
+  await expect(page.locator('#mapa-lista .sin-pais')).toHaveCount(0)
+  // Los puntos de la lista usan el mismo violeta que el mapa.
+  const puntoUS = page.locator('#mapa-lista div', { hasText: 'United States' }).locator('i')
+  await expect(puntoUS).toHaveCSS('background-color', 'rgb(127, 90, 240)')
+  expect(await page.locator('#mapa-lista i').evaluateAll((l) => l.map((i) => getComputedStyle(i).backgroundColor))).not.toContain(fondo)
   await captura(page, '4-analisis')
+  // La tilde «Con dividendos» está solo en Análisis y cambia sus resultados.
+  await page.click('#filtros summary')
+  const vs = await page.locator('#vs').innerText()
+  await page.locator('#filtros .con-div').check()
+  await expect(page.locator('#f-resumen')).toContainText('con dividendos')
+  await expect(page.locator('#vs')).not.toHaveText(vs)
+  await page.locator('#filtros .con-div').uncheck()
+  await page.click('#filtros summary')
+  // Resultado por período: sin «(en curso)».
+  await expect(page.locator('#tabla-cierres')).not.toContainText('en curso')
+  // Torta por papel: 9 + Otros; «Ver todos» despliega los de Otros, con punto gris.
+  const abiertos = Object.values(P.NOW.P).filter((p) => p.q > 0).length
+  await expect(page.locator('#torta-papel .pl > div')).toHaveCount(10)
+  await expect(page.locator('#torta-papel .pl > div').last()).toContainText(`Otros (${abiertos - 9})`)
+  await expect(page.locator('#torta-papel .ver-todos > div').first()).toBeHidden()
+  await page.click('#torta-papel .ver-todos summary')
+  await expect(page.locator('#torta-papel .ver-todos > div')).toHaveCount(abiertos - 9)
+  await expect(page.locator('#torta-papel .ver-todos > div i').first()).toHaveCSS('background-color', 'rgb(156, 156, 168)')
+  await expect(page.locator('#torta-papel .ver-todos > div b').first()).toHaveText(/^\d+,\d%$/)
+  await page.locator('#torta-papel').scrollIntoViewIfNeeded()
+  await captura(page, '4b-torta-ver-todos', false)
   await page.click('#filtros summary')
   await page.click('#f-periodo [data-v="12"]')
   await page.click('#f-sector button:has-text("Tecnología")')
@@ -109,6 +140,8 @@ test('Dividendos: años, barras, calendario y tabla', async ({ page }) => {
   await expect(page.locator('#calendario .mo')).toHaveCount(12)
   await page.click('#calendario .mo:not([disabled]) >> nth=0')
   await expect(page.locator('#d-mes .mv').first()).toBeVisible()
+  // Cada dividendo con centavos.
+  await expect(page.locator('#d-mes .mv .r').first()).toHaveText(/^\+u\$s [\d.]+,\d\d$/)
   await captura(page, '7-dividendos-2026')
   expect(errores).toEqual([])
 })
@@ -219,6 +252,12 @@ test('solo se piden papeles de Movimientos, SPY y relleno; A-Z por ticker; contr
   await expect(page.locator('#tabla-control tr.ignorada')).toHaveCount(1)
   await expect(page.locator('#tabla-control tr.ignorada')).toContainText('sin Ticker ni Cantidad')
   await expect(page.locator('#relleno-info')).toHaveText(/^Papeles de relleno usados: \d+ \(lista fija; la planilla no tiene hoja «Relleno»\)\.$/)
+  // Lista de los papeles de relleno usados, A-Z, sin papeles propios.
+  const lista = (await page.locator('#relleno-lista').innerText()).split(', ')
+  expect(lista.length).toBeGreaterThan(10)
+  expect(lista).toEqual([...lista].sort())
+  expect(lista).toContain('PEP')
+  for (const t of P.MOV.map((m) => m.t)) expect(lista).not.toContain(t)
   await captura(page, 'control', false)
   expect(errores).toEqual([])
 })
@@ -229,10 +268,40 @@ test('un papel en cartera sin precio: total con los demás y aviso', async ({ pa
   const { errores } = await preparar(page, [falta])
   await cargarPlanilla(page)
   await expect(page.locator('#sin-precio')).toHaveText(`Sin precio: ${falta} (no incluido en el total).`)
-  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+$/)
+  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
   await expect(page.locator('#t-resultado .kv', { hasText: 'Cartera' }).locator('b')).not.toHaveText('Sin datos')
   await expect(page.locator(`#lista-papeles .card[data-ticker="${falta}"] .nm small`)).toHaveText('— cartera')
   await page.click('#btn-archivo')
   await expect(page.locator('#precios-info')).toContainText(`Sin precio: ${falta}`)
+  expect(errores).toEqual([])
+})
+
+test('encabezado: ícono en el teléfono, ícono e «Inversiones» en pantallas anchas', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page)
+  await expect(page).toHaveTitle('Inversiones')
+  const ancho = page.viewportSize()!.width
+  await expect(page.locator('.ttl img')).toBeVisible()
+  // El ícono se carga (no queda roto).
+  expect(await page.locator('.ttl img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true)
+  if (ancho >= 700) await expect(page.locator('.ttl span')).toHaveText('Inversiones')
+  else await expect(page.locator('.ttl span')).toBeHidden()
+  // Nada del encabezado se sale de la pantalla.
+  const der = await page.locator('#btn-archivo').evaluate((b) => b.getBoundingClientRect().right)
+  expect(der).toBeLessThanOrEqual(ancho)
+  await captura(page, 'encabezado', false)
+  expect(errores).toEqual([])
+})
+
+test('país no reconocido: aviso en la ventana del archivo y punto gris en la lista', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page, { ...PAISES_EN_INGLES, MELI: 'Narnia' })
+  await expect(page.locator('#punto-archivo')).toBeVisible()
+  await page.click('#btn-archivo')
+  await expect(page.locator('#lista-advertencias')).toContainText('País no reconocido: «Narnia» (papeles: MELI)')
+  await page.click('#sheet [data-cerrar]:visible')
+  await page.click('#pestanas [data-pestana="analisis"]')
+  await expect(page.locator('#mapa-lista .sin-pais')).toHaveText(/^Narnia/)
+  await expect(page.locator('#mapa-lista .sin-pais i')).toHaveCSS('background-color', 'rgb(156, 156, 168)')
   expect(errores).toEqual([])
 })

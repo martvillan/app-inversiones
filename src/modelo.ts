@@ -5,6 +5,7 @@ import { ordenar, recorrer, type Fuentes, type Mov, type Recorrido } from './cal
 import { cclEnFecha, type SerieCCL } from './fuentes/cclHistorial'
 import { cierreEn, type HistorialTicker } from './fuentes/historial'
 import type { DatosPlanilla, FilaControl, ItemCatalogo } from './planilla'
+import { codigoPais } from './paises'
 import type { PreciosGuardados } from './precios'
 
 export interface Papel {
@@ -81,6 +82,24 @@ export function controlMovimientos(d: DatosPlanilla): FilaControl[] {
   })
 }
 
+/**
+ * Países (columna Location) de los papeles de Movimientos que no se pueden
+ * ubicar en el mapa: un aviso por país, con sus papeles.
+ */
+export function paisesNoReconocidos(tickers: string[], catalogo: Map<string, Papel>): string[] {
+  const porPais = new Map<string, Set<string>>()
+  for (const t of tickers) {
+    const pais = catalogo.get(t)?.pais ?? ''
+    if (codigoPais(pais)) continue
+    if (!porPais.has(pais)) porPais.set(pais, new Set())
+    porPais.get(pais)!.add(t)
+  }
+  return [...porPais].map(
+    ([pais, ts]) =>
+      `País no reconocido: ${pais ? `«${pais}»` : '(vacío)'} (papeles: ${[...ts].sort().join(', ')}). Corregilo en la columna Location del Catálogo, en inglés o en español; mientras tanto no se pinta en el mapa.`,
+  )
+}
+
 export function armarModelo(e: EntradaModelo): Modelo {
   const catalogo = new Map<string, Papel>()
   for (const c of e.datos.catalogo) {
@@ -123,6 +142,6 @@ export function armarModelo(e: EntradaModelo): Modelo {
     precioHoy,
     cclHoy,
     ccl,
-    advertencias: ahora.advertencias,
+    advertencias: [...ahora.advertencias, ...paisesNoReconocidos(movs.map((m) => m.ticker), catalogo)],
   }
 }
