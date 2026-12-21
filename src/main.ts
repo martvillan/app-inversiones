@@ -275,7 +275,7 @@ async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>
         ? ` El archivo tiene ${cantidad(nueva.restosAlFinal)} bytes de más al final: restos de una versión anterior que la app de edición no borró al guardar. Se leyó la versión nueva.`
         : ' read-excel-file no pudo descomprimirlo: copiá el diagnóstico y pasalo para corregir la causa.'
       mensajeArchivo(`Leído correctamente con el lector de respaldo (${resumen}).${restos}`, 'aviso')
-      mostrarDiagnostico(nueva.diagnosticoRespaldo)
+      mostrarDiagnostico(nueva.diagnosticoRespaldo, false)
     } else {
       ocultarDiagnostico()
       mensajeArchivo(`Leído correctamente (${resumen}).`, 'ok')
@@ -286,17 +286,20 @@ async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>
     const detalleError = e instanceof archivo.ErrorLectura ? e.message : textoError(e)
     errorLectura = `No se pudo leer "${nombre}": ${detalleError}.`
     mensajeArchivo(`${errorLectura} Se muestran los últimos datos leídos.`, 'error')
-    if (e instanceof archivo.ErrorLectura) mostrarDiagnostico(e.diagnostico)
+    if (e instanceof archivo.ErrorLectura) mostrarDiagnostico(e.diagnostico, true)
   } finally {
     leyendo = false
     pintar()
   }
 }
 
-function mostrarDiagnostico(texto: string) {
+/** Plegado por defecto; se abre solo cuando la lectura falló. */
+function mostrarDiagnostico(texto: string, abierto: boolean) {
   $('diagnostico-texto').textContent = texto
   $('diagnostico-copiado').textContent = ''
-  $('diagnostico').hidden = false
+  const d = $<HTMLDetailsElement>('diagnostico')
+  d.open = abierto
+  d.hidden = false
 }
 
 function ocultarDiagnostico() {

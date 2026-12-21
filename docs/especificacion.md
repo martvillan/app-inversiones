@@ -43,6 +43,7 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
   - nombre, tamaño, fecha de modificación, bytes leídos, primeros y últimos bytes, SHA-256 y error;
   - marcas de fin de zip encontradas, cuál se puede usar y bytes sobrantes;
   - por cada entrada del zip: nombre interno, compresión, si usa descriptor de datos, tamaños comprimido y sin comprimir, posición, si entra en el archivo y resultado, con la primera que falla destacada.
+  - Va plegado, bajo un renglón «Diagnóstico» que se toca para abrirlo. Se abre solo únicamente si la lectura falló. Si se leyó con el lector de respaldo, el aviso naranja (por ejemplo, el de restos al final) queda a la vista y el diagnóstico, plegado.
 - Los errores dicen hoja, fila, columna (letra y título real) y motivo. Las filas con error no entran en los cálculos; el resto se muestra igual.
 
 ### 3.1 Catálogo

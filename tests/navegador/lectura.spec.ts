@@ -87,7 +87,9 @@ test('un archivo dañado muestra el diagnóstico con la causa y la verificación
   // Franja arriba con acceso a la ventana del archivo.
   await expect(page.locator('#franja-errores')).toContainText('No se pudo leer la planilla.')
   await page.click('#btn-ver-errores')
-  await expect(page.locator('#diagnostico')).toBeVisible()
+  // La lectura falló: el diagnóstico se abre solo.
+  await expect(page.locator('#diagnostico')).toHaveAttribute('open', '')
+  await expect(page.locator('#diagnostico-texto')).toBeVisible()
   const diag = await page.locator('#diagnostico-texto').innerText()
   expect(diag).toContain('Tamaño: 4.000 bytes')
   expect(diag).toMatch(/SHA-256: [0-9a-f]{64}/)
@@ -108,6 +110,14 @@ test('archivo sobrescrito sin acortar: lee la versión nueva y avisa de los rest
   await elegir(page, false, { name: 'editado.xlsx', buffer: Buffer.from(mezcla) })
   await expect(page.locator('#archivo-mensaje')).toContainText('Leído correctamente con el lector de respaldo (200 movimientos, 1 papeles en el catálogo).')
   await expect(page.locator('#archivo-mensaje')).toContainText(`El archivo tiene ${(viejo.length - nuevo.length).toLocaleString('es-AR')} bytes de más al final`)
+  // Aviso naranja a la vista; el diagnóstico, plegado hasta tocar «Diagnóstico».
+  await page.click('#btn-archivo')
+  await expect(page.locator('#archivo-mensaje')).toHaveClass(/aviso/)
+  await expect(page.locator('#diagnostico summary')).toBeVisible()
+  await expect(page.locator('#diagnostico')).not.toHaveAttribute('open', '')
+  await expect(page.locator('#diagnostico-texto')).toBeHidden()
+  await page.click('#diagnostico summary')
+  await expect(page.locator('#diagnostico-texto')).toBeVisible()
   const diag = await page.locator('#diagnostico-texto').innerText()
   expect(diag).toContain('Marcas de fin de zip: 2')
   expect(diag).toContain('← primera que falla')
