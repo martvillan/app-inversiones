@@ -195,8 +195,8 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - **Filtros** en un panel que se abre y se cierra; cerrado muestra un resumen. Período (Todo, Este año, 12 meses, 6 meses), Papeles (Todos, Actuales, Vendidos), y Sector, País y Papel con selección múltiple. La tilde «Con dividendos» está solo acá. Los filtros afectan todo lo de la pestaña.
 - **Contra SPY:** tu cartera y SPY (monto y %) y Diferencia, para el período y los filtros elegidos.
 - **Evolución:** líneas mensuales de tu cartera, SPY e invertido. Tocando el gráfico se ven los valores de cada fecha.
-- **Resultado por período:** tabla mensual o anual con valor al cierre, resultado, % y % de SPY.
-- **Tortas** por sector y por papel (por papel: los 9 más grandes y «Otros»).
+- **Resultado por período:** tabla mensual o anual con valor al cierre, resultado, % y % de SPY. El año y el mes actuales se muestran como los demás (sin «en curso») y se valúan con los precios de hoy.
+- **Tortas** por sector y por papel (por papel: los 9 más grandes y «Otros»). Debajo de la lista por papel, «Ver todos» despliega cada papel de Otros con su %, con punto gris.
 - **Mapa** por país en un solo violeta (el acento), más intenso cuanto mayor el %: el país más pesado va pleno y ninguno con papeles baja del 25 % de intensidad. Los países sin papeles quedan en gris oscuro. Lista con los %; cada punto tiene el mismo color que su país en el mapa (gris si el país no se reconoce). Los lugares reconocidos sin dibujo en el mapa (por ejemplo, Hong Kong) solo aparecen en la lista.
 
 ### 6.3 Dividendos

@@ -106,6 +106,19 @@ test('Análisis: filtros, Contra SPY, tabla, tortas y mapa', async ({ page }) =>
   await expect(page.locator('#vs')).not.toHaveText(vs)
   await page.locator('#filtros .con-div').uncheck()
   await page.click('#filtros summary')
+  // Resultado por período: sin «(en curso)».
+  await expect(page.locator('#tabla-cierres')).not.toContainText('en curso')
+  // Torta por papel: 9 + Otros; «Ver todos» despliega los de Otros, con punto gris.
+  const abiertos = Object.values(P.NOW.P).filter((p) => p.q > 0).length
+  await expect(page.locator('#torta-papel .pl > div')).toHaveCount(10)
+  await expect(page.locator('#torta-papel .pl > div').last()).toContainText(`Otros (${abiertos - 9})`)
+  await expect(page.locator('#torta-papel .ver-todos > div').first()).toBeHidden()
+  await page.click('#torta-papel .ver-todos summary')
+  await expect(page.locator('#torta-papel .ver-todos > div')).toHaveCount(abiertos - 9)
+  await expect(page.locator('#torta-papel .ver-todos > div i').first()).toHaveCSS('background-color', 'rgb(156, 156, 168)')
+  await expect(page.locator('#torta-papel .ver-todos > div b').first()).toHaveText(/^\d+,\d%$/)
+  await page.locator('#torta-papel').scrollIntoViewIfNeeded()
+  await captura(page, '4b-torta-ver-todos', false)
   await page.click('#filtros summary')
   await page.click('#f-periodo [data-v="12"]')
   await page.click('#f-sector button:has-text("Tecnología")')

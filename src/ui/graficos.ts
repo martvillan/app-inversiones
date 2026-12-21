@@ -193,7 +193,11 @@ export interface Porcion {
 }
 
 /** Torta con lista de %; tot = 0 → «Sin datos». */
-export function torta(caja: HTMLElement, datos: Porcion[], total: number) {
+/** Gris de «Otros» en la torta por papel. */
+export const GRIS_OTROS = '#9c9ca8'
+
+/** Torta con su lista; `otros` (opcional) se despliega con «Ver todos» debajo de la lista. */
+export function torta(caja: HTMLElement, datos: Porcion[], total: number, otros: Porcion[] = []) {
   if (!total) {
     vaciar(caja, h('p', 'cap', SIN_DATOS))
     return
@@ -210,11 +214,12 @@ export function torta(caja: HTMLElement, datos: Porcion[], total: number) {
       a0 = a1
     }
   }
-  const lista = h('div', 'pl')
-  for (const d of datos) {
+  const fila = (d: Porcion) => {
     const i = h('i')
     i.style.background = d.color
-    lista.append(h('div', undefined, i, h('span', undefined, d.nombre), h('b', undefined, pct(d.valor / total, false))))
+    return h('div', undefined, i, h('span', undefined, d.nombre), h('b', undefined, pct(d.valor / total, false)))
   }
+  const lista = h('div', 'pl', ...datos.map(fila))
+  if (otros.length) lista.append(h('details', 'ver-todos', h('summary', undefined, 'Ver todos'), ...otros.map(fila)))
   vaciar(caja, s('svg', { viewBox: '0 0 132 132', 'aria-hidden': 'true' }, ...partes), lista)
 }

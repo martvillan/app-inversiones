@@ -5,7 +5,7 @@ import type { Modelo } from '../modelo'
 import { $, colorDe, colorSector, h, kv, vaciar } from './dom'
 import { filtros, prefs, type Periodo } from './estado'
 import { clase, clasePct, dinero, mesLargo, pct } from './formato'
-import { lineas, torta, type Porcion } from './graficos'
+import { GRIS_OTROS, lineas, torta, type Porcion } from './graficos'
 import { pintarMapa } from './mapa'
 
 const PERIODOS: [Periodo, string][] = [['todo', 'Todo'], ['anio', 'Este año'], ['12', '12 meses'], ['6', '6 meses']]
@@ -98,7 +98,7 @@ export function pintarAnalisis(m: Modelo) {
       const rr = resultadoPeriodo(a, x, filtro, false, prefs.conDiv)
       const qq = resultadoPeriodo(a, x, filtro, true, prefs.conDiv)
       const enCurso = x.fecha === m.hoy
-      const etiqueta = prefs.cierre === 'a' ? x.fecha.slice(0, 4) + (enCurso ? ' (en curso)' : '') : mesLargo(x.fecha) + (enCurso ? ' (en curso)' : '')
+      const etiqueta = prefs.cierre === 'a' ? x.fecha.slice(0, 4) : mesLargo(x.fecha)
       const fecha = enCurso ? null : x.fecha
       return h(
         'tr',
@@ -125,8 +125,9 @@ export function pintarAnalisis(m: Modelo) {
   const resto = porPapel.slice(9)
   torta(
     $('torta-papel'),
-    resto.length ? [...porPapel.slice(0, 9), { nombre: `Otros (${resto.length})`, valor: resto.reduce((a, x) => a + x.valor, 0), color: '#9c9ca8' }] : porPapel,
+    resto.length ? [...porPapel.slice(0, 9), { nombre: `Otros (${resto.length})`, valor: resto.reduce((a, x) => a + x.valor, 0), color: GRIS_OTROS }] : porPapel,
     total,
+    resto.map((x) => ({ ...x, color: GRIS_OTROS })),
   )
   pintarMapa($('mapa') as unknown as SVGSVGElement, $('mapa-lista'), agrupar((p) => m.catalogo.get(p.ticker)!.pais, () => ''), total)
 }

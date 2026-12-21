@@ -161,3 +161,8 @@ ul.errores{padding-left:18px;font-size:.85rem}
 #tabla-control th,#tabla-control td{text-align:left;white-space:normal}
 #tabla-control tr.descartada td{color:var(--del)}
 #tabla-control tr.ignorada td{color:var(--sub)}
+.ver-todos summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600;list-style:none}
+.ver-todos summary::-webkit-details-marker{display:none}
+.ver-todos summary::after{content:"›";margin-left:6px;transform:rotate(90deg);transition:transform .15s}
+.ver-todos[open] summary::after{transform:rotate(-90deg)}
+.pie:has(.ver-todos[open]){align-items:flex-start}
