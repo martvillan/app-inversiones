@@ -98,7 +98,7 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 - **SPY equivalentes de una compra** = Monto ARS ÷ CCL ÷ cierre de SPY ese día. Las compras por cambio de ratio suman 0.
 - **Venta:** se vende la misma proporción de SPY equivalentes, al cierre de SPY de ese día, descontando el mismo % de comisión de la venta real.
-- **Dividendos de SPY** = SPY equivalentes en tenencia × dividendo por acción, en cada fecha de pago. Cuentan solo si la tilde está marcada.
+- **Dividendos de SPY** = SPY equivalentes en tenencia × dividendo por acción, en cada fecha ex-dividendo (la que informa Tiingo): lo cobra quien tenía SPY equivalentes al empezar ese día. Cuentan solo si la tilde está marcada.
 - **Resultado SPY:** misma fórmula que la cartera.
 
 ### 5.4 Por período (mes o año)

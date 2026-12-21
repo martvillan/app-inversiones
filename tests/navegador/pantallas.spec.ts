@@ -48,11 +48,27 @@ test('Cartera, detalle y ventas', async ({ page }) => {
   await expect(page.locator('#sheet')).toContainText('Contra SPY')
   await page.waitForTimeout(300)
   await captura(page, '2-detalle', false)
-  await page.click('#sheet [data-cerrar]:visible')
+  // Atrás (Android) cierra la ventana y deja la app donde estaba.
+  await page.goBack()
+  await expect(page.locator('#ov')).not.toHaveClass(/show/)
+  await expect(page.locator('#v-cartera')).toBeVisible()
 
   await page.click('#ver-ventas')
   await expect(page.locator('#sheet .lista-ventas .mv')).toHaveCount(P.NOW.sales.length)
+  // Cerrar con ✕ también consume la entrada: no queda un Atrás «vacío».
   await page.click('#sheet [data-cerrar]:visible')
+  await expect(page.locator('#ov')).not.toHaveClass(/show/)
+  expect(await page.evaluate(() => history.state)).toBeNull()
+
+  // Panel: con la tilde, «Cartera» no cambia (sin dividendos) y
+  // «Dividendos» son todos los cobrados.
+  const cartera = () => page.locator('#t-resultado .kv', { hasText: 'Cartera' }).locator('b').innerText()
+  const sinTilde = await cartera()
+  await page.locator('#v-cartera .con-div').check()
+  expect(await cartera()).toBe(sinTilde)
+  const totalDiv = Object.values(P.NOW.P).reduce((a, p) => a + p.div, 0)
+  await expect(page.locator('#t-resultado .kv', { hasText: 'Dividendos' }).locator('b')).toHaveText(`+u$s ${Math.round(totalDiv).toLocaleString('es-AR')}`)
+  await page.locator('#v-cartera .con-div').uncheck()
 
   // u$s → $ y tilde «Con dividendos»
   await page.click('#moneda [data-moneda="ARS"]')

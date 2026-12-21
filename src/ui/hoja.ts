@@ -7,7 +7,11 @@ export let hojaAbierta: string | null = null
 
 /** Abre la hoja con contenido nuevo, o con el bloque fijo del archivo. */
 export function abrir(id: string, contenido: Hijo[] | 'archivo', cerrar?: () => void) {
-  if (!hojaAbierta) ultimoFoco = document.activeElement
+  if (!hojaAbierta) {
+    ultimoFoco = document.activeElement
+    // Una entrada en el historial por ventana: «Atrás» la cierra.
+    history.pushState({ hoja: id }, '')
+  }
   hojaAbierta = id
   alCerrar = cerrar ?? null
   const dinamica = $('hoja-dinamica')
@@ -30,7 +34,14 @@ export function abrir(id: string, contenido: Hijo[] | 'archivo', cerrar?: () => 
   )
 }
 
+/** Cierra la ventana abierta (✕, tocar afuera, Escape): vuelve una entrada atrás. */
 export function cerrar() {
+  if (!hojaAbierta) return
+  if ((history.state as { hoja?: string } | null)?.hoja) history.back() // sigue en popstate
+  else cerrarAhora()
+}
+
+function cerrarAhora() {
   const ov = $('ov')
   if (!ov.classList.contains('show')) return
   ov.classList.remove('open')
@@ -56,6 +67,12 @@ export function encabezadoHoja(titulo: Hijo, subtitulo?: Hijo, insignia?: Hijo):
 }
 
 export function iniciarHoja() {
+  // Botón Atrás de Android (o del navegador): cierra la ventana abierta.
+  window.addEventListener('popstate', () => {
+    if (hojaAbierta) cerrarAhora()
+  })
+  // Al recargar con una ventana abierta, la entrada quedó sin ventana.
+  if ((history.state as { hoja?: string } | null)?.hoja) history.replaceState(null, '')
   $('sheet').addEventListener('click', (e) => {
     if ((e.target as Element).closest('[data-cerrar]')) cerrar()
   })

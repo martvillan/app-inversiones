@@ -19,9 +19,10 @@ export function suma<T>(lista: readonly T[], f: (x: T) => number | null): number
 export interface TotalesCartera {
   invertido: number
   valor: number | null
-  /** Resultado de los papeles actuales (con dividendos de esos papeles si la tilde está marcada). */
+  /** Resultado de los papeles actuales, sin dividendos (la tilde no lo cambia). */
   cartera: number | null
   ventas: number
+  /** Todos los dividendos cobrados (papeles actuales y vendidos). */
   dividendos: number
   resultado: number | null
   porcentaje: number | null
