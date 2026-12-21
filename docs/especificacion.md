@@ -118,6 +118,12 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 
 - **Resultado** = resultado de los papeles actuales + resultado de las ventas (+ dividendos, si la tilde está marcada). El % es sobre el total comprado.
 - La tilde «Con dividendos» es una sola para toda la app y cambia todos los resultados.
+- **Papel en cartera sin precio de hoy:** queda fuera de los totales con su valor y su costo actual (lo invertido en lo que todavía se tiene), así no aparece una pérdida falsa.
+  - Valor de la cartera y Cartera suman los demás papeles.
+  - Lo ya realizado de ese papel (ventas y dividendos cobrados) cuenta igual.
+  - El % es sobre el total comprado menos el costo actual de los papeles sin precio.
+  - Se avisa qué papeles faltan. Solo si ninguno tiene precio, los totales dicen «Sin datos».
+  - Rige solo para Cartera; Análisis no cambia.
 
 ### 5.3 Contra SPY
 
@@ -143,7 +149,10 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 ### 6.1 Cartera
 
 - **Panel:** valor de la cartera; tilde «Con dividendos»; Resultado (monto y %); debajo, Cartera y Ventas (tocar Ventas abre la lista de ventas con su resultado); Dividendos solo con la tilde marcada.
-- **Papeles:** solo los actuales. Orden: A-Z, Tamaño, Resultado. Cada fila: ticker, empresa, `x,x% cartera`, valor, resultado y %.
+- **Aviso:** si hay papeles en cartera sin precio, debajo del valor: «Sin precio: X, Y (no incluidos en el total)».
+- **Papeles:** solo los actuales. Orden: A-Z (por ticker), Tamaño, Resultado.
+  - Cada fila: ticker, empresa, `x,x% cartera`, valor, resultado y %.
+  - Un papel sin precio muestra «—» en `% cartera`.
 - **Detalle de un papel** (ventana que sube desde abajo), en secciones, un dato por renglón:
   - Posición: CEDEARs, Acciones, Valor.
   - Precios: Precio promedio (u$s), Precio actual (u$s), Precio del CEDEAR ($), Ratio.

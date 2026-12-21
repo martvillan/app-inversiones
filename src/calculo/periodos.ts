@@ -26,18 +26,33 @@ export interface TotalesCartera {
   dividendos: number
   resultado: number | null
   porcentaje: number | null
+  /** Papeles en cartera sin precio: quedan fuera del total con su valor y su costo actual. */
+  sinPrecio: string[]
 }
 
+const finito = (v: number | null): v is number => v !== null && Number.isFinite(v)
+
+/**
+ * Totales de la cartera (5.2). Un papel en cartera sin precio queda afuera con
+ * su valor y su costo actual (así no aparece una pérdida falsa); lo ya
+ * realizado (ventas y dividendos) cuenta igual. Si ningún papel en cartera
+ * tiene precio: «Sin datos».
+ */
 export function totalesCartera(r: Recorrido, conDiv: boolean): TotalesCartera {
   const todas = [...r.posiciones.values()]
   const act = todas.filter((p) => p.abierta)
+  const conPrecio = act.filter((p) => finito(p.valor) && finito(p.resultado))
+  const faltan = act.filter((p) => !conPrecio.includes(p))
+  const sinPrecio = faltan.map((p) => p.ticker).sort()
   const invertido = suma(todas, (p) => p.invertido) ?? 0
-  const valor = suma(act, (p) => p.valor)
-  const cartera = suma(act, (p) => p.resultado)
   const ventas = suma(todas, (p) => p.realizado) ?? 0
   const dividendos = suma(todas, (p) => p.dividendos) ?? 0
+  const ninguno = act.length > 0 && !conPrecio.length
+  const valor = ninguno ? null : conPrecio.reduce((a, p) => a + p.valor!, 0)
+  const cartera = ninguno ? null : conPrecio.reduce((a, p) => a + p.resultado!, 0)
   const resultado = cartera === null ? null : cartera + ventas + (conDiv ? dividendos : 0)
-  return { invertido, valor, cartera, ventas, dividendos, resultado, porcentaje: resultado === null || !invertido ? null : resultado / invertido }
+  const base = invertido - faltan.reduce((a, p) => a + p.costo, 0)
+  return { invertido, valor, cartera, ventas, dividendos, resultado, porcentaje: resultado === null || !(base > 0) ? null : resultado / base, sinPrecio }
 }
 
 export { resultadoPapel }

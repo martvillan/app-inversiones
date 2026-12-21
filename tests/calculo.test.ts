@@ -41,10 +41,37 @@ describe('cálculos con números a mano', () => {
     expect(t.porcentaje).toBeCloseTo(t.resultado! / 909)
   })
 
-  it('sin precio: Sin datos', () => {
+  it('sin precio: si es el único papel, Sin datos', () => {
     const r = recorrer(movs, '2025-06-30', { ...f, precio: (t) => (t === 'AAA' ? null : 100) })
     expect(r.posiciones.get('AAA')!.valor).toBeNull()
-    expect(totalesCartera(r, false).resultado).toBeNull()
+    const t = totalesCartera(r, false)
+    expect(t.resultado).toBeNull()
+    expect(t.valor).toBeNull()
+    expect(t.sinPrecio).toEqual(['AAA'])
+  })
+
+  it('un papel sin precio queda fuera del total con su valor y su costo (sin pérdida falsa)', () => {
+    // BBB: comprado a 200 USD, con precio. CCC: comprado a 300 USD, vendida la mitad a 180 USD, sin precio.
+    const m2 = ordenar([
+      mov(1, '2025-01-10', 'Compra', 'BBB', 10, 200_000, 0, 1000),
+      mov(2, '2025-01-10', 'Compra', 'CCC', 10, 300_000, 0, 1000),
+      mov(3, '2025-02-10', 'Venta', 'CCC', 5, 180_000, 0, 1000),
+      mov(4, '2025-03-10', 'Dividendo', 'CCC', 0, 0, 0, 0, 2),
+    ])
+    const fu: Fuentes = { precio: (t) => (t === 'BBB' ? 250 : t === 'SPY' ? 100 : null), dividendosSPY: [], ratio: () => 10 }
+    const t = totalesCartera(recorrer(m2, '2025-06-30', fu), true)
+    expect(t.sinPrecio).toEqual(['CCC'])
+    expect(t.valor).toBeCloseTo(250) // 10 × 250 ÷ 10
+    expect(t.cartera).toBeCloseTo(50) // solo BBB: 250 − 200
+    expect(t.ventas).toBeCloseTo(30) // CCC: 180 − 150, ya realizado
+    expect(t.resultado).toBeCloseTo(50 + 30 + 2)
+    // Base: invertido 500 − costo actual de CCC (150) = 350.
+    expect(t.porcentaje).toBeCloseTo(82 / 350)
+    // Con precio en los dos, el resultado de BBB no cambia por CCC.
+    const todos = totalesCartera(recorrer(m2, '2025-06-30', { ...fu, precio: (x) => (x === 'BBB' ? 250 : x === 'CCC' ? 300 : 100) }), true)
+    expect(todos.sinPrecio).toEqual([])
+    expect(todos.cartera).toBeCloseTo(50 + (150 - 150))
+    expect(todos.porcentaje).toBeCloseTo(82 / 500)
   })
 
   it('cambio de ratio: ratio anterior = actual × antes ÷ después, y 0 SPY', () => {
