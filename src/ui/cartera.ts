@@ -6,7 +6,7 @@ import { $, colorDe, h, kv, s, vaciar } from './dom'
 import { prefs } from './estado'
 import { clase, dinero, fecha, numero, pct, pesos, usd2 } from './formato'
 import { lineas } from './graficos'
-import { abrir, encabezadoHoja } from './hoja'
+import { abrir, encabezadoHoja, reponerScroll } from './hoja'
 
 export function insignia(t: string): HTMLSpanElement {
   const e = h('span', 'tk', t)
@@ -113,31 +113,36 @@ export function detalle(m: Modelo, t: string, entrada?: 'siguiente' | 'anterior'
     return h('div', 'mv', h('span', undefined, titulo, h('small', undefined, fecha(mv.fecha))), derecha)
   })
 
-  abrir(`detalle-${t}`, [
-    encabezadoHoja(c.empresa, `${c.sector} · ${c.pais}`, insignia(t)),
-    h('div', 'sec', 'Posición'),
-    kv('CEDEARs', numero(p.cantidad, 6)),
-    kv('Acciones', acciones === null ? 'Sin datos' : numero(acciones, 2)),
-    kv('Valor', dinero(p.valor)),
-    h('div', 'sec', 'Precios'),
-    kv('Precio promedio', usd2(acciones ? p.costo / acciones : null)),
-    kv('Precio actual', usd2(precio)),
-    kv('Precio del CEDEAR', pesos(precio !== null && ratio && m.cclHoy ? (precio / ratio) * m.cclHoy : null)),
-    kv('Ratio', ratio === null ? 'Sin datos' : numero(ratio, 4)),
-    h('div', 'sec', 'Resultado y dividendos'),
-    kv('Resultado', r === null ? dinero(null) : `${dinero(r, true)} · ${pct(p.costo ? r / p.costo : null)}`, clase(r)),
-    kv('Dividendos cobrados', dinero(p.dividendos)),
-    kv('Rendimiento por dividendos', d12 && p.costo ? pct(d12 / p.costo, false) : '—'),
-    h('div', 'sec', 'Contra SPY'),
-    kv(c.empresa, dinero(r, true), clase(r)),
-    kv('SPY', dinero(sr, true), clase(sr)),
-    kv('Diferencia', dinero(dif, true), clase(dif)),
-    svg,
-    leyenda,
-    salida,
-    h('div', 'sec', 'Movimientos'),
-    h('div', undefined, ...movimientos),
-  ])
+  abrir(
+    `detalle-${t}`,
+    [
+      encabezadoHoja(c.empresa, `${c.sector} · ${c.pais}`, insignia(t)),
+      h('div', 'sec', 'Posición'),
+      kv('CEDEARs', numero(p.cantidad, 6)),
+      kv('Acciones', acciones === null ? 'Sin datos' : numero(acciones, 2)),
+      kv('Valor', dinero(p.valor)),
+      h('div', 'sec', 'Precios'),
+      kv('Precio promedio', usd2(acciones ? p.costo / acciones : null)),
+      kv('Precio actual', usd2(precio)),
+      kv('Precio del CEDEAR', pesos(precio !== null && ratio && m.cclHoy ? (precio / ratio) * m.cclHoy : null)),
+      kv('Ratio', ratio === null ? 'Sin datos' : numero(ratio, 4)),
+      h('div', 'sec', 'Resultado y dividendos'),
+      kv('Resultado', r === null ? dinero(null) : `${dinero(r, true)} · ${pct(p.costo ? r / p.costo : null)}`, clase(r)),
+      kv('Dividendos cobrados', dinero(p.dividendos)),
+      kv('Rendimiento por dividendos', d12 && p.costo ? pct(d12 / p.costo, false) : '—'),
+      h('div', 'sec', 'Contra SPY'),
+      kv(c.empresa, dinero(r, true), clase(r)),
+      kv('SPY', dinero(sr, true), clase(sr)),
+      kv('Diferencia', dinero(dif, true), clase(dif)),
+      svg,
+      leyenda,
+      salida,
+      h('div', 'sec', 'Movimientos'),
+      h('div', undefined, ...movimientos),
+    ],
+    undefined,
+    { mantenerScroll: !!entrada }, // al deslizar, a la misma altura; desde la lista, arriba
+  )
   const dinamica = $('hoja-dinamica')
   dinamica.classList.remove('entra-der', 'entra-izq')
   if (entrada) {
@@ -150,6 +155,8 @@ export function detalle(m: Modelo, t: string, entrada?: 'siguiente' | 'anterior'
     { nombre: 'SPY', color: '#14b8a6', valores: puntos.map((x) => x.posiciones.get(t)!.spyValor) },
     { nombre: 'Invertido', color: '#9c9ca8', punteada: true, valores: puntos.map((x) => x.posiciones.get(t)!.costo) },
   ])
+  // El gráfico agrega su lectura: la altura pedida se repone con el contenido completo.
+  if (entrada) reponerScroll()
 }
 
 /** Ítem de leyenda; el color va por clase (sin style="…"). */
