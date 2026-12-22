@@ -220,6 +220,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
     - En el primero y en el último no hace nada (no da la vuelta).
     - Sobre los gráficos, el deslizamiento mueve la línea del gráfico y no cambia de papel.
     - Un gesto que empieza a menos de 32 px del borde de la pantalla no cambia de papel: esa zona queda para el gesto «atrás» de Android. Tampoco cambia un desplazamiento vertical (el recorrido horizontal tiene que ser de al menos 60 px y 1,5 veces el vertical).
+    - **Posición:** el papel nuevo queda a la misma altura de desplazamiento (si se estaba mirando el gráfico, se ve el gráfico del nuevo); si es más corto y no llega, queda lo más abajo posible. Al abrir un papel desde la lista, empieza arriba.
     - El papel nuevo entra desde el costado con una transición breve (180 ms; sin animación si el sistema pide reducir el movimiento). Queda en la misma ventana: «Atrás» la cierra.
 
 ### 6.2 Análisis

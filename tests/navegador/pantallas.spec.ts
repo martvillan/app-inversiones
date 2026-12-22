@@ -551,3 +551,72 @@ test('detalle: deslizar pasa al papel anterior o siguiente, en el orden de la li
   await captura(page, '11-detalle-deslizar', false)
   expect(errores).toEqual([])
 })
+
+test('detalle: al deslizar se mantiene la altura (o queda abajo del todo); desde la lista empieza arriba', async ({ page }, info) => {
+  test.skip(info.project.name !== 'android', 'gesto táctil: solo en el teléfono')
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page)
+  const cdp = await page.context().newCDPSession(page)
+  const { width: ancho, height: alto } = page.viewportSize()!
+  const deslizarEn = async (y: number) => {
+    const [x0, x1] = [ancho * 0.75, ancho * 0.25]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] })
+    for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * i) / 6, y }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(250)
+  }
+  const sheet = page.locator('#sheet')
+  const scroll = () => sheet.evaluate((e) => e.scrollTop)
+  const maximo = () => sheet.evaluate((e) => e.scrollHeight - e.clientHeight)
+  const abierto = page.locator('#hoja-dinamica .sh .tk')
+  const grafico = page.locator('#hoja-dinamica .ch-detalle')
+
+  await page.click('#orden [data-orden="az"]')
+  const az = await page.locator('#lista-papeles .card').evaluateAll((cs) => cs.map((c) => c.getAttribute('data-ticker')!))
+  await page.click(`#lista-papeles .card[data-ticker="${az[0]}"]`)
+  await page.waitForTimeout(300)
+
+  // Mirando el gráfico: al pasar al siguiente, se ve su gráfico.
+  await sheet.evaluate((e) => {
+    const g = e.querySelector<HTMLElement>('.ch-detalle')!
+    e.scrollTop = g.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - 150
+  })
+  const antes = await scroll()
+  expect(antes).toBeGreaterThan(0)
+  const caja = (await grafico.boundingBox())!
+  // Fuera del gráfico: por encima de él.
+  await deslizarEn(caja.y - 60)
+  await expect(abierto).toHaveText(az[1])
+  expect(await scroll()).toBe(antes)
+  const nueva = (await grafico.boundingBox())!
+  expect(nueva.y).toBeGreaterThanOrEqual(0)
+  expect(nueva.y + nueva.height).toBeLessThanOrEqual(alto)
+
+  // Abajo del todo, papel por papel: misma altura o, si el nuevo es más corto, abajo del todo.
+  let masCorto = 0
+  let igualOMasLargo = 0
+  for (let i = 1; i < az.length - 1; i++) {
+    await expect(abierto).toHaveText(az[i])
+    await sheet.evaluate((e) => (e.scrollTop = e.scrollHeight))
+    const previo = await scroll()
+    // Una altura fuera del gráfico (sobre el gráfico no cambia de papel).
+    const g = (await grafico.boundingBox())!
+    await deslizarEn([alto * 0.5, alto * 0.25, alto * 0.85].find((y) => y < g.y - 10 || y > g.y + g.height + 10)!)
+    await expect(abierto).toHaveText(az[i + 1])
+    const max = await maximo()
+    expect(await scroll()).toBe(Math.min(previo, max))
+    if (max < previo) masCorto++
+    else igualOMasLargo++
+  }
+  expect(masCorto).toBeGreaterThan(0)
+  expect(igualOMasLargo).toBeGreaterThan(0)
+
+  // Desde la lista, siempre arriba.
+  await page.goBack()
+  await expect(page.locator('#ov')).not.toHaveClass(/open/)
+  await page.click(`#lista-papeles .card[data-ticker="${az[2]}"]`)
+  await page.waitForTimeout(300)
+  await expect(abierto).toHaveText(az[2])
+  expect(await scroll()).toBe(0)
+  expect(errores).toEqual([])
+})
