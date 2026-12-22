@@ -12,7 +12,8 @@ import * as precios from './precios'
 import type { PreciosGuardados, ResultadoActualizacion } from './precios'
 import { mezclar, rellenoEfectivo, SPY, tickersAPedir } from './relleno'
 import { iniciarAnalisis, pintarAnalisis } from './ui/analisis'
-import { detalle, listaVentas, pintarCartera } from './ui/cartera'
+import { detalle, listaVentas, ordenPapeles, pintarCartera } from './ui/cartera'
+import { iniciarDeslizar } from './ui/deslizar'
 import { iniciarDividendos, pintarDividendos } from './ui/dividendos'
 import { $, h, textoError, vaciar } from './ui/dom'
 import { cargarPrefs, guardarPrefs, prefs, type Pestana } from './ui/estado'
@@ -568,6 +569,12 @@ async function iniciar() {
     const b = (e.target as Element).closest<HTMLButtonElement>('[data-ticker]')
     if (b && modelo) detalle(modelo, b.dataset.ticker!)
   })
+  iniciarDeslizar(
+    $('sheet'),
+    () => (modelo && hojaAbierta?.startsWith('detalle-') ? hojaAbierta.slice(8) : null),
+    () => (modelo ? ordenPapeles(modelo) : []),
+    (t, dir) => detalle(modelo!, t, dir),
+  )
   iniciarAnalisis(pintar)
   iniciarDividendos(pintar)
 

@@ -478,3 +478,76 @@ test('cambios de ratio: split con acreditación demorada y cambio del CEDEAR sin
   for (const v of desdeOctubre) expect(v).toBe('u$s 19.300,00')
   expect(errores).toEqual([])
 })
+
+test('detalle: deslizar pasa al papel anterior o siguiente, en el orden de la lista', async ({ page }, info) => {
+  test.skip(info.project.name !== 'android', 'gesto táctil: solo en el teléfono')
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page)
+  const cdp = await page.context().newCDPSession(page)
+  const ancho = page.viewportSize()!.width
+  const deslizar = async (x0: number, y0: number, x1: number, y1: number) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] })
+    for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * i) / 6, y: y0 + ((y1 - y0) * i) / 6 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(250)
+  }
+  const izquierda = () => deslizar(ancho * 0.75, 400, ancho * 0.25, 410)
+  const derecha = () => deslizar(ancho * 0.25, 400, ancho * 0.75, 410)
+  const abierto = page.locator('#hoja-dinamica .sh .tk')
+  const lista = () => page.locator('#lista-papeles .card').evaluateAll((cs) => cs.map((c) => c.getAttribute('data-ticker')!))
+
+  await page.click('#orden [data-orden="az"]')
+  const az = await lista()
+  await page.click(`#lista-papeles .card[data-ticker="${az[0]}"]`)
+  await expect(page.locator('#ov')).toHaveClass(/open/)
+  await page.waitForTimeout(300)
+  await expect(abierto).toHaveText(az[0])
+  // En el primero, hacia el anterior no hace nada (no da la vuelta).
+  await derecha()
+  await expect(abierto).toHaveText(az[0])
+  await izquierda()
+  await expect(abierto).toHaveText(az[1])
+  await expect(page.locator('#hoja-dinamica')).toHaveClass(/entra-der/)
+  // Empezado en un borde (gesto «atrás» de Android): nada, de ningún lado.
+  await deslizar(ancho - 10, 400, ancho * 0.3, 410)
+  await expect(abierto).toHaveText(az[1])
+  await deslizar(10, 400, ancho * 0.7, 410)
+  await expect(abierto).toHaveText(az[1])
+  await derecha()
+  await expect(abierto).toHaveText(az[0])
+  await expect(page.locator('#hoja-dinamica')).toHaveClass(/entra-izq/)
+  // Desplazamiento vertical: nada.
+  await deslizar(ancho / 2, 600, ancho / 2 + 30, 200)
+  await expect(abierto).toHaveText(az[0])
+  // Sobre el gráfico se mueve la línea, no cambia de papel.
+  const grafico = page.locator('#hoja-dinamica .ch-detalle')
+  await grafico.scrollIntoViewIfNeeded()
+  const caja = (await grafico.boundingBox())!
+  const lectura = page.locator('#hoja-dinamica .readout')
+  const antes = await lectura.innerText()
+  await deslizar(caja.x + caja.width * 0.8, caja.y + caja.height / 2, caja.x + caja.width * 0.3, caja.y + caja.height / 2)
+  await expect(abierto).toHaveText(az[0])
+  await expect(lectura).not.toHaveText(antes)
+  // «Atrás» cierra la ventana aunque se haya pasado de papel.
+  await page.goBack()
+  await expect(page.locator('#ov')).not.toHaveClass(/open/)
+
+  // En el último, hacia el siguiente no hace nada.
+  await page.click(`#lista-papeles .card[data-ticker="${az[az.length - 1]}"]`)
+  await page.waitForTimeout(300)
+  await izquierda()
+  await expect(abierto).toHaveText(az[az.length - 1])
+  await page.goBack()
+
+  // Orden Tamaño: el siguiente es el segundo de esa lista.
+  await page.click('#orden [data-orden="tamano"]')
+  const tam = await lista()
+  expect(tam).not.toEqual(az)
+  await page.click(`#lista-papeles .card[data-ticker="${tam[0]}"]`)
+  await page.waitForTimeout(300)
+  await izquierda()
+  await expect(abierto).toHaveText(tam[1])
+  await page.waitForTimeout(60)
+  await captura(page, '11-detalle-deslizar', false)
+  expect(errores).toEqual([])
+})
