@@ -19,6 +19,23 @@ const nombre = (m: Modelo, t: string) => m.catalogo.get(t)?.empresa ?? t
 /** Cartera incluye siempre los dividendos; la tilde «Con dividendos» es solo de Análisis. */
 const CON_DIV = true
 
+/** Papeles abiertos en el orden elegido para la lista de Cartera (A-Z, Tamaño o Resultado). */
+function ordenadas(act: Posicion[], orden = prefs.orden): Posicion[] {
+  const rp = (p: Posicion) => resultadoPapel(p, CON_DIV)
+  const cmp =
+    orden === 'az'
+      ? (a: Posicion, b: Posicion) => a.ticker.localeCompare(b.ticker, 'en')
+      : orden === 'tamano'
+        ? (a: Posicion, b: Posicion) => (b.valor ?? -Infinity) - (a.valor ?? -Infinity)
+        : (a: Posicion, b: Posicion) => (rp(b) ?? -Infinity) / (b.costo || 1) - (rp(a) ?? -Infinity) / (a.costo || 1)
+  return [...act].sort(cmp)
+}
+
+/** Tickers de la lista de Cartera, en el mismo orden: el detalle pasa de uno a otro con este orden. */
+export function ordenPapeles(m: Modelo, orden = prefs.orden): string[] {
+  return ordenadas([...m.ahora.posiciones.values()].filter((p) => p.abierta), orden).map((p) => p.ticker)
+}
+
 export function pintarCartera(m: Modelo) {
   const todas = [...m.ahora.posiciones.values()]
   const act = todas.filter((p) => p.abierta)
@@ -46,17 +63,11 @@ export function pintarCartera(m: Modelo) {
 
   document.querySelectorAll<HTMLButtonElement>('#orden button').forEach((b) => b.classList.toggle('on', b.dataset.orden === prefs.orden))
   const rp = (p: Posicion) => resultadoPapel(p, CON_DIV)
-  const orden =
-    prefs.orden === 'az'
-      ? (a: Posicion, b: Posicion) => a.ticker.localeCompare(b.ticker, 'en')
-      : prefs.orden === 'tamano'
-        ? (a: Posicion, b: Posicion) => (b.valor ?? -Infinity) - (a.valor ?? -Infinity)
-        : (a: Posicion, b: Posicion) => (rp(b) ?? -Infinity) / (b.costo || 1) - (rp(a) ?? -Infinity) / (a.costo || 1)
   $('n-papeles').textContent = String(act.length)
   const lista = $('lista-papeles')
   vaciar(
     lista,
-    ...act.sort(orden).map((p) => {
+    ...ordenadas(act).map((p) => {
       const res = rp(p)
       const peso = p.valor !== null && Number.isFinite(p.valor) && t.valor ? pct(p.valor / t.valor, false) : '—'
       return h(
@@ -71,7 +82,11 @@ export function pintarCartera(m: Modelo) {
   if (!act.length) lista.append(h('p', 'cap vacio', 'Sin datos'))
 }
 
-export function detalle(m: Modelo, t: string) {
+/**
+ * Detalle de un papel. Con `entrada`, viene de deslizar desde el papel
+ * anterior o siguiente: el contenido entra desde ese costado.
+ */
+export function detalle(m: Modelo, t: string, entrada?: 'siguiente' | 'anterior') {
   const p = m.ahora.posiciones.get(t)
   const c = m.catalogo.get(t)
   if (!p || !c) return
@@ -123,6 +138,12 @@ export function detalle(m: Modelo, t: string) {
     h('div', 'sec', 'Movimientos'),
     h('div', undefined, ...movimientos),
   ])
+  const dinamica = $('hoja-dinamica')
+  dinamica.classList.remove('entra-der', 'entra-izq')
+  if (entrada) {
+    void dinamica.offsetWidth // reinicia la animación si se desliza seguido
+    dinamica.classList.add(entrada === 'siguiente' ? 'entra-der' : 'entra-izq')
+  }
   const puntos = m.cierres.filter((x) => x.posiciones.has(t))
   lineas(svg, salida, puntos.map((x) => x.fecha), m.hoy, [
     { nombre: c.empresa, color: '#7f5af0', valores: puntos.map((x) => x.posiciones.get(t)!.valor) },

@@ -129,9 +129,13 @@ tr:last-child td{border-bottom:none}
 
 .ov{position:fixed;inset:0;z-index:100;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,0);transition:background .2s}
 .ov.show{display:flex}.ov.open{background:rgba(0,0,0,.55)}
-.sheet{width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--elev);border-radius:20px 20px 0 0;padding:12px 18px 28px;padding-bottom:max(28px,env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .22s ease-out}
+.sheet{width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--elev);border-radius:20px 20px 0 0;padding:12px 18px 28px;padding-bottom:max(28px,env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .22s ease-out}
 .ov.open .sheet{transform:none}
 @media (min-width:700px){.ov{align-items:center}.sheet{border-radius:20px;max-width:620px}}
+.entra-der{animation:entra-der .18s ease-out}
+.entra-izq{animation:entra-izq .18s ease-out}
+@keyframes entra-der{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes entra-izq{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
 .grab{width:36px;height:4px;border-radius:2px;background:var(--border);margin:0 auto 10px}
 .sh{display:flex;align-items:center;gap:12px;margin-bottom:4px}
 .sh .nm b{font-size:1.15rem;font-weight:700}

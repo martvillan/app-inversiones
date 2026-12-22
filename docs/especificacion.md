@@ -216,6 +216,11 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
   - Resultado y dividendos: Resultado, Dividendos cobrados, Rendimiento por dividendos.
   - Contra SPY: el papel, SPY, Diferencia y gráfico de líneas (papel, SPY e invertido).
   - Movimientos.
+  - **Pasar de papel:** deslizar a la izquierda abre el papel siguiente y a la derecha el anterior, en el mismo orden que la lista de Cartera (A-Z, Tamaño o Resultado, el que esté elegido).
+    - En el primero y en el último no hace nada (no da la vuelta).
+    - Sobre los gráficos, el deslizamiento mueve la línea del gráfico y no cambia de papel.
+    - Un gesto que empieza a menos de 32 px del borde de la pantalla no cambia de papel: esa zona queda para el gesto «atrás» de Android. Tampoco cambia un desplazamiento vertical (el recorrido horizontal tiene que ser de al menos 60 px y 1,5 veces el vertical).
+    - El papel nuevo entra desde el costado con una transición breve (180 ms; sin animación si el sistema pide reducir el movimiento). Queda en la misma ventana: «Atrás» la cierra.
 
 ### 6.2 Análisis
 
