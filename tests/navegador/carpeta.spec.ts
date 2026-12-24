@@ -5,66 +5,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { planillaDe, TITULOS_CAT, TITULOS_MOV, type Valor } from '../generar'
 import { abrirAjustes, captura, cargarPlanilla, preparar } from './ayudantes'
+import { AJENOS, ARCHIVOS, escribirAfuera, importarPrototipo, leerCarpeta, resultado, simularCarpeta, valor, XLSX } from './ayudantes-carpeta'
 import { P } from './simulacion'
-
-const ARCHIVOS = ['ajustes.csv', 'catalogo.csv', 'movimientos.csv', 'relleno.csv']
-const AJENOS: Record<string, string> = { 'cartera.xlsx': 'planilla inventada', 'notas.txt': 'otra cosa' }
-
-/** showDirectoryPicker devuelve la carpeta «datos» de OPFS (con archivos ajenos). */
-async function simularCarpeta(page: Page) {
-  await page.addInitScript((ajenos) => {
-    ;(window as unknown as Record<string, unknown>).showDirectoryPicker = async () => {
-      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('datos', { create: true })
-      for (const [n, t] of Object.entries(ajenos)) {
-        try {
-          await dir.getFileHandle(n)
-        } catch {
-          const w = await (await dir.getFileHandle(n, { create: true })).createWritable()
-          await w.write(t)
-          await w.close()
-        }
-      }
-      return dir
-    }
-  }, AJENOS)
-}
-
-/** Texto (y fecha) de cada archivo de la carpeta, con los de respaldo/. */
-const leerCarpeta = (page: Page) =>
-  page.evaluate(async () => {
-    const r: Record<string, { texto: string; mod: number }> = {}
-    const recorrer = async (d: FileSystemDirectoryHandle, pre: string) => {
-      for await (const [n, h] of d.entries()) {
-        if (h.kind === 'directory') await recorrer(h as FileSystemDirectoryHandle, `${pre}${n}/`)
-        else {
-          const f = await (h as FileSystemFileHandle).getFile()
-          // Con el BOM, tal como está en el archivo (f.text() lo saca).
-          r[pre + n] = { texto: new TextDecoder('utf-8', { ignoreBOM: true }).decode(await f.arrayBuffer()), mod: f.lastModified }
-        }
-      }
-    }
-    await recorrer(await (await navigator.storage.getDirectory()).getDirectoryHandle('datos'), '')
-    return r
-  })
-
-/** Escribe un archivo en la carpeta «por fuera» de la app (como Syncthing u otra app). */
-const escribirAfuera = (page: Page, nombre: string, texto: string) =>
-  page.evaluate(
-    async ([n, t]) => {
-      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('datos')
-      const w = await (await dir.getFileHandle(n, { create: true })).createWritable()
-      await w.write(t)
-      await w.close()
-    },
-    [nombre, texto],
-  )
-
-const valor = async (page: Page) => {
-  await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
-  return page.locator('#t-valor').innerText()
-}
-const resultado = (page: Page) => page.locator('#t-resultado').innerText()
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 /** Otra planilla, más chica (dos papeles), para reimportar. */
 function planillaChica(): Uint8Array {
@@ -77,14 +19,6 @@ async function elegirOtroExcel(page: Page, bytes: Uint8Array, nombre = 'otra.xls
   const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-importar-elegir')])
   await selector.setFiles({ name: nombre, mimeType: XLSX, buffer: Buffer.from(bytes) })
   await expect(page.locator('#importar-mensaje')).toHaveText(/^Leído: /)
-}
-
-/** Carga la planilla del prototipo e importa a la carpeta (vacía). */
-async function importarPrototipo(page: Page) {
-  await cargarPlanilla(page)
-  await abrirAjustes(page, 'importar')
-  await page.click('#btn-importar')
-  await expect(page.locator('#importar-mensaje')).toContainText('Importado y verificado: ')
 }
 
 test.beforeEach(async ({}, info) => {

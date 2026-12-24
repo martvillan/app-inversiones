@@ -171,7 +171,7 @@ test('Ajustes: niveles con «‹», ✕ y «Atrás» de Android; cada página mu
   // Primer nivel: grupos y resumen de cada fila.
   await abrirAjustes(page)
   await visible('ajustes')
-  await expect(page.locator('[data-pag="ajustes"] .sec')).toHaveText(['Datos', 'Archivos', 'Apariencia', 'Fuentes', 'App'])
+  await expect(page.locator('[data-pag="ajustes"] .sec')).toHaveText(['Datos', 'Carga', 'Archivos', 'Apariencia', 'Fuentes', 'App'])
   await expect(page.locator('[data-pag="ajustes"] [data-atras]')).toBeHidden()
   await expect(page.locator('#fila-movimientos')).toHaveText(`${P.MOV.length} usados`)
   await expect(page.locator('#fila-catalogo')).toHaveText(/^\d+ papeles$/)
