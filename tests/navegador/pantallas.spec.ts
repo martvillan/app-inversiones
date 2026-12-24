@@ -1,12 +1,12 @@
 // Pantallas con los datos inventados del prototipo y las fuentes simuladas.
 import { expect, test, type Page } from '@playwright/test'
 import { planillaDe, TITULOS_CAT, TITULOS_MOV } from '../generar'
-import { abrirAjustes, captura, cargarPlanilla, esperarEnvioGuardado, HOY, preparar } from './ayudantes'
-import { FUERA_DE_MOVIMIENTOS, P, PAISES_EN_INGLES } from './simulacion'
+import { abrirAjustes, captura, cargarDatos, esperarEnvioGuardado, HOY, mirarArchivos, preparar } from './ayudantes'
+import { FUERA_DE_MOVIMIENTOS, P, PAISES_EN_INGLES, planillaPrototipo } from './simulacion'
 
 test('Cartera, detalle y ventas', async ({ page }) => {
   const { errores, contadores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   const abiertos = Object.values(P.NOW.P).filter((p) => p.q > 0).length
   await expect(page.locator('#lista-papeles .card')).toHaveCount(abiertos)
   await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
@@ -53,7 +53,7 @@ test('Cartera, detalle y ventas', async ({ page }) => {
 
 test('Análisis: filtros, Contra SPY, tabla, tortas y mapa', async ({ page }) => {
   const { errores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await page.click('#pestanas [data-pestana="analisis"]')
   await expect(page.locator('#vs')).toContainText('Tu cartera')
   await expect(page.locator('#tabla-cierres tr')).not.toHaveCount(0)
@@ -104,7 +104,7 @@ test('Análisis: filtros, Contra SPY, tabla, tortas y mapa', async ({ page }) =>
 
 test('Dividendos: años, barras, calendario y tabla', async ({ page }) => {
   const { errores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await page.click('#pestanas [data-pestana="dividendos"]')
   await expect(page.locator('#anios button')).toHaveCount(3) // Todos, 2025, 2026
   await expect(page.locator('#d-barras rect').first()).toBeAttached()
@@ -116,12 +116,55 @@ test('Dividendos: años, barras, calendario y tabla', async ({ page }) => {
   // Cada dividendo con centavos.
   await expect(page.locator('#d-mes .mv .r').first()).toHaveText(/^\+u\$s [\d.]+,\d\d$/)
   await captura(page, '7-dividendos-2026')
+
+  // Por año: papeles por total (mayor a menor), años del más reciente al más viejo y fila de totales;
+  // los valores son los de los movimientos.
+  const u2 = (x: number) => `u$s ${x.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const porPapel = new Map<string, Map<string, number>>()
+  for (const m of P.MOV.filter((x) => x.op === 'D')) {
+    const y = m.date.slice(0, 4)
+    const t = porPapel.get(m.t) ?? new Map<string, number>()
+    t.set(y, (t.get(y) ?? 0) + m.usd!)
+    porPapel.set(m.t, t)
+  }
+  const anios = [...new Set([...porPapel.values()].flatMap((t) => [...t.keys()]))].sort().reverse()
+  const total = (t: Map<string, number>) => [...t.values()].reduce((a, b) => a + b, 0)
+  const orden = [...porPapel].sort((a, b) => total(b[1]) - total(a[1]))
+  const tabla = page.locator('#tabla-div-anios')
+  await expect(tabla.locator('tr').first()).toHaveText(['Papel', ...anios, 'Total'].join(''))
+  await expect(tabla.locator('tr[data-ticker]')).toHaveCount(orden.length)
+  for (const [i, [t, m]] of orden.entries())
+    await expect(tabla.locator('tr[data-ticker]').nth(i)).toHaveText([t, ...anios.map((y) => (m.get(y) ? u2(m.get(y)!) : '—')), u2(total(m))].join(''))
+  const totalAnio = (y: string) => [...porPapel.values()].reduce((a, t) => a + (t.get(y) ?? 0), 0)
+  await expect(tabla.locator('tr.totales')).toHaveText(['Total', ...anios.map((y) => u2(totalAnio(y))), u2(anios.reduce((a, y) => a + totalAnio(y), 0))].join(''))
+  // La primera columna queda fija al desplazarse de costado.
+  await expect(tabla.locator('td').first()).toHaveCSS('position', 'sticky')
+  await tabla.locator('..').evaluate((d) => (d.scrollLeft = 1000))
+  const x = await tabla.locator('tr[data-ticker] td').first().evaluate((c) => c.getBoundingClientRect().left - c.closest('.scroll')!.getBoundingClientRect().left)
+  expect(Math.abs(x)).toBeLessThan(1)
+  await tabla.scrollIntoViewIfNeeded()
+  await captura(page, '7-dividendos-por-anio', false)
+
+  // Detalle del papel que más cobró: «Dividendos por año», el más reciente arriba, con los mismos totales.
+  const [t0, m0] = orden[0]
+  await page.click('#pestanas [data-pestana="cartera"]')
+  await page.click(`#lista-papeles .card[data-ticker="${t0}"]`)
+  const filas = page.locator('#div-anios .kv')
+  await expect(filas).toHaveCount(m0.size)
+  const anios0 = [...m0.keys()].sort().reverse()
+  for (const [i, y] of anios0.entries()) {
+    await expect(filas.nth(i).locator('span').first()).toHaveText(y === P.HOY.slice(0, 4) ? `${y} (en curso)` : y)
+    await expect(filas.nth(i).locator('b')).toHaveText(new RegExp(`^${u2(m0.get(y)!).replace(/[$.]/g, '\\$&')} · [\\d,]+%$`))
+  }
+  await page.waitForTimeout(400)
+  await page.locator('#div-anios').scrollIntoViewIfNeeded()
+  await captura(page, '2-detalle-dividendos-por-anio', false)
   expect(errores).toEqual([])
 })
 
 test('historial: la primera descarga se corta en 45 y sigue una hora después', async ({ page }) => {
   const { contadores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await expect.poll(() => contadores.historial.length).toBe(45)
   await esperarEnvioGuardado(page, 45)
   await abrirAjustes(page, 'historial')
@@ -144,27 +187,31 @@ test('historial: la primera descarga se corta en 45 y sigue una hora después', 
   await captura(page, '9-analisis-completo')
 })
 
-test('errores en la planilla: franja con acceso a la ventana', async ({ page }) => {
+test('errores en los archivos: franja con acceso a la ventana', async ({ page }) => {
   await preparar(page)
-  await page.goto('/')
-  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
-  await selector.setFiles('ejemplo/cartera-ejemplo-con-errores.xlsx')
+  const csv = (filas: string[]) => ({ name: 'movimientos.csv', mimeType: 'text/csv', buffer: Buffer.from(['id;fecha;operacion;ticker;cantidad;precio_ars;comision_ars;ccl;dividendo_usd;ratio_nuevo', ...filas, `fin;${filas.length}`, ''].join('\r\n')) })
+  await mirarArchivos(page, [
+    csv(['m0001;10/01/2025;Compra;KO;10;20000;160;1200;;', 'm0002;30/13/2025;Compra;KO;1;20000;;1200;;', 'm0003;11/01/2025;Compra;XYZ;1;20000;;1200;;']),
+    { name: 'catalogo.csv', mimeType: 'text/csv', buffer: Buffer.from('ticker;empresa;sector;pais;ratio\r\nKO;Coca-Cola;Consumo;United States;5\r\nfin;1\r\n') },
+  ])
   await expect(page.locator('#franja-errores')).toBeVisible()
+  await expect(page.locator('#franja-errores-texto')).toHaveText(/^Los archivos de la app tienen \d+ errores?\.$/)
   await page.click('#btn-ver-errores')
+  await expect(page.locator('[data-pag="carpeta"]')).toBeVisible()
   await expect(page.locator('#tabla-errores tr').nth(1)).toBeVisible()
+  await expect(page.locator('#errores-titulo')).toHaveText('Errores en los archivos')
   await page.waitForTimeout(400)
   await captura(page, '10-errores')
-  // Punto en el engranaje y en la fila Planilla; «‹» vuelve a Ajustes.
+  // Punto en el engranaje y en la fila Carpeta de datos; «‹» vuelve a Ajustes.
   await expect(page.locator('#punto-ajustes')).toBeVisible()
-  await page.click('[data-pag="planilla"] [data-atras]')
+  await page.click('[data-pag="carpeta"] [data-atras]')
   await expect(page.locator('[data-pag="ajustes"]')).toBeVisible()
-  await expect(page.locator('#punto-planilla')).toBeVisible()
-  await expect(page.locator('#fila-planilla')).toContainText(/^\d+ errores · /)
+  await expect(page.locator('#punto-carpeta')).toBeVisible()
 })
 
 test('Ajustes: niveles con «‹», ✕ y «Atrás» de Android; cada página muestra lo suyo', async ({ page }) => {
   const { errores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   const visible = (pag: string) => expect(page.locator(`[data-pag="${pag}"]`)).toBeVisible()
   const cerrada = () => expect(page.locator('.ov.show')).toHaveCount(0)
 
@@ -175,7 +222,8 @@ test('Ajustes: niveles con «‹», ✕ y «Atrás» de Android; cada página mu
   await expect(page.locator('[data-pag="ajustes"] [data-atras]')).toBeHidden()
   await expect(page.locator('#fila-movimientos')).toHaveText(`${P.MOV.length} usados`)
   await expect(page.locator('#fila-catalogo')).toHaveText(/^\d+ papeles$/)
-  await expect(page.locator('#fila-planilla')).toContainText('.xlsx · ')
+  await expect(page.locator('#fila-carpeta')).toHaveText(/^Solo para mirar · leídos /)
+  await expect(page.locator('#fila-exportar')).toHaveText('Descarga un .xlsx nuevo con movimientos, catálogo y relleno')
   await expect(page.locator('#fila-diagnostico')).toHaveText('Sin diagnóstico')
   await page.waitForTimeout(300)
   await captura(page, '12-ajustes', false)
@@ -234,7 +282,7 @@ test('Ajustes: niveles con «‹», ✕ y «Atrás» de Android; cada página mu
 
 test('tema OLED: fondo negro, tarjetas visibles, barra de estado y se mantiene al reabrir', async ({ page }) => {
   const { errores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   const fondo = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const barra = () => page.locator('meta[name="theme-color"]').getAttribute('content')
   expect(await fondo()).toBe('rgb(22, 22, 26)')
@@ -279,7 +327,7 @@ test('tema OLED: fondo negro, tarjetas visibles, barra de estado y se mantiene a
 
 test('solo se piden papeles de Movimientos, SPY y relleno; A-Z por ticker; control de movimientos', async ({ page }) => {
   const { errores, contadores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await expect.poll(() => contadores.precios.length).toBeGreaterThan(0)
   await expect.poll(() => contadores.historial.length).toBeGreaterThan(0)
   for (const t of FUERA_DE_MOVIMIENTOS) {
@@ -297,13 +345,10 @@ test('solo se piden papeles de Movimientos, SPY y relleno; A-Z por ticker; contr
   await expect(page.locator('#control')).toBeVisible()
   const usadas = P.MOV.length
   await expect(page.locator('#control-resumen')).toHaveText(`${usadas} usadas, 0 descartadas.`)
-  // Las 5 filas arrastradas del final, en un solo rango.
-  await expect(page.locator('#tabla-control tr.ignorada')).toHaveCount(1)
-  await expect(page.locator('#tabla-control tr.ignorada')).toContainText('sin Ticker ni Cantidad')
   // Relleno: «‹» vuelve a Ajustes y de ahí a Relleno.
   await page.click('[data-pag="movimientos"] [data-atras]')
   await page.click('[data-ir="relleno"]')
-  await expect(page.locator('#relleno-info')).toHaveText(/^Papeles de relleno usados: \d+ \(lista fija; la planilla no tiene hoja «Relleno»\)\.$/)
+  await expect(page.locator('#relleno-info')).toHaveText(/^Papeles de relleno usados: \d+ \(de relleno\.csv\)\.$/)
   // Lista de los papeles de relleno usados, A-Z, sin papeles propios.
   const lista = (await page.locator('#relleno-lista').innerText()).split(', ')
   expect(lista.length).toBeGreaterThan(10)
@@ -318,7 +363,7 @@ test('un papel en cartera sin precio: total con los demás y aviso', async ({ pa
   const abiertos = Object.entries(P.NOW.P).filter(([, p]) => p.q > 0).map(([t]) => t)
   const falta = abiertos[0]
   const { errores } = await preparar(page, [falta])
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await expect(page.locator('#sin-precio')).toHaveText(`Sin precio: ${falta} (no incluido en el total).`)
   await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
   await expect(page.locator('#t-resultado .kv', { hasText: 'Cartera' }).locator('b')).not.toHaveText('Sin datos')
@@ -330,7 +375,7 @@ test('un papel en cartera sin precio: total con los demás y aviso', async ({ pa
 
 test('encabezado: ícono en el teléfono, ícono e «Inversiones» en pantallas anchas', async ({ page }) => {
   const { errores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await expect(page).toHaveTitle('Inversiones')
   const ancho = page.viewportSize()!.width
   await expect(page.locator('.ttl img')).toBeVisible()
@@ -345,11 +390,11 @@ test('encabezado: ícono en el teléfono, ícono e «Inversiones» en pantallas 
   expect(errores).toEqual([])
 })
 
-test('país no reconocido: aviso en Ajustes › Planilla y punto gris en la lista', async ({ page }) => {
+test('país no reconocido: aviso en Ajustes › Carpeta de datos y punto gris en la lista', async ({ page }) => {
   const { errores } = await preparar(page)
-  await cargarPlanilla(page, { ...PAISES_EN_INGLES, MELI: 'Narnia' })
+  await cargarDatos(page, planillaPrototipo({ ...PAISES_EN_INGLES, MELI: 'Narnia' }))
   await expect(page.locator('#punto-ajustes')).toBeVisible()
-  await abrirAjustes(page, 'planilla')
+  await abrirAjustes(page, 'carpeta')
   await expect(page.locator('#lista-advertencias')).toContainText('País no reconocido: «Narnia» (papeles: MELI)')
   await page.click('#sheet [data-cerrar]:visible')
   await page.click('#pestanas [data-pestana="analisis"]')
@@ -382,7 +427,7 @@ const datosGuardados = (page: Page) =>
 
 test('una versión nueva de la app no pierde el historial de Tiingo ni la cola de pendientes', async ({ page, context }) => {
   const { errores, contadores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await expect.poll(() => contadores.historial.length).toBe(45)
   await esperarEnvioGuardado(page, 45)
   // Esperar a que el service worker controle la página (hace falta para que haya «versión nueva»).
@@ -444,7 +489,7 @@ test('historial: una cola de otra lista (versión anterior u otro archivo) se al
       }),
     viejos,
   )
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await expect.poll(() => contadores.historial.length).toBe(45)
   await esperarEnvioGuardado(page, 45)
   expect(contadores.historial.filter((t) => t.startsWith('VIEJO'))).toEqual([])
@@ -460,7 +505,7 @@ test('historial: una cola de otra lista (versión anterior u otro archivo) se al
 
 test('historial: papeles vacíos y con error se ven en la sección Historial', async ({ page }) => {
   const { errores, contadores } = await preparar(page, [], { vacios: ['KO'], errores: { AAPL: 'Tiingo: HTTP 500 — falla de prueba' } })
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   await expect.poll(() => contadores.historial.length).toBe(45)
   await esperarEnvioGuardado(page, 45)
   // Una hora después sigue con el resto (y vuelve a intentar AAPL).
@@ -499,10 +544,7 @@ test('cambios de ratio: split con acreditación demorada y cambio del CEDEAR sin
     ['15/05/2026', '', 'RATC', 0, 50, 0, 'Compra', ''],
   ]
   const cat = [[...TITULOS_CAT], ['SPLT', 'Papel con split', '25:1', 'Consumo', 'United States'], ['RATC', 'Papel con cambio de ratio', '20:1', 'Tecnología', 'United States']]
-  await page.goto('/')
-  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
-  await selector.setFiles({ name: 'cartera.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(planillaDe(mov, cat)) })
-  await expect(page.locator('#v-cartera')).toBeVisible()
+  await cargarDatos(page, planillaDe(mov, cat))
   // Primera descarga (53 pedidos): sigue una hora después.
   await page.waitForTimeout(500)
   await page.clock.setFixedTime(new Date(HOY.getTime() + 61 * 60_000))
@@ -539,7 +581,7 @@ test('cambios de ratio: split con acreditación demorada y cambio del CEDEAR sin
 test('detalle: deslizar pasa al papel anterior o siguiente, en el orden de la lista', async ({ page }, info) => {
   test.skip(info.project.name !== 'android', 'gesto táctil: solo en el teléfono')
   const { errores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   const cdp = await page.context().newCDPSession(page)
   const ancho = page.viewportSize()!.width
   const deslizar = async (x0: number, y0: number, x1: number, y1: number) => {
@@ -612,7 +654,7 @@ test('detalle: deslizar pasa al papel anterior o siguiente, en el orden de la li
 test('detalle: al deslizar se mantiene la altura (o queda abajo del todo); desde la lista empieza arriba', async ({ page }, info) => {
   test.skip(info.project.name !== 'android', 'gesto táctil: solo en el teléfono')
   const { errores } = await preparar(page)
-  await cargarPlanilla(page)
+  await cargarDatos(page)
   const cdp = await page.context().newCDPSession(page)
   const { width: ancho, height: alto } = page.viewportSize()!
   const deslizarEn = async (y: number) => {

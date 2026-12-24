@@ -2,11 +2,15 @@
 // respaldo, permiso y línea de control. La carpeta elegida se simula con una
 // carpeta real del almacenamiento privado del navegador (OPFS), con otros
 // archivos que la app no debe tocar. Todo con datos inventados.
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { ARCHIVOS as TABLAS, importarPlanilla, leerTablas, type NombreArchivo } from '../../src/datos/tablas'
+import { procesarPlanilla } from '../../src/planilla'
+import { leerHojas } from '../../src/xlsx'
 import { planillaDe, TITULOS_CAT, TITULOS_MOV, type Valor } from '../generar'
-import { abrirAjustes, captura, cargarPlanilla, preparar } from './ayudantes'
+import { abrirAjustes, captura, cargarDatos, preparar } from './ayudantes'
 import { AJENOS, ARCHIVOS, escribirAfuera, importarPrototipo, leerCarpeta, resultado, simularCarpeta, valor, XLSX } from './ayudantes-carpeta'
-import { P } from './simulacion'
+import { P, planillaPrototipo } from './simulacion'
 
 /** Otra planilla, más chica (dos papeles), para reimportar. */
 function planillaChica(): Uint8Array {
@@ -25,19 +29,31 @@ test.beforeEach(async ({}, info) => {
   test.skip(info.project.name !== 'escritorio', 'la carpeta se prueba en escritorio (OPFS)')
 })
 
-test('importar el Excel: mismos totales, archivos con línea de control, otros archivos intactos; al reabrir, un solo toque para el permiso', async ({ page }) => {
+test('importar el Excel: mismos totales, archivos con línea de control, otros archivos intactos; al reabrir, un solo toque para el permiso', async ({ page, browser }) => {
+  // Los totales esperados: los mismos datos, en otro navegador (sin escritura, solo para mirar).
+  const otra = await (await browser.newContext()).newPage()
+  await preparar(otra)
+  await cargarDatos(otra)
+  const antes = { valor: await valor(otra), resultado: await resultado(otra) }
+  await otra.context().close()
+
   const { errores } = await preparar(page)
   await simularCarpeta(page)
   const dialogos: string[] = []
   page.on('dialog', (d) => (dialogos.push(d.message()), d.accept()))
-  await cargarPlanilla(page)
-  const antes = { valor: await valor(page), resultado: await resultado(page) }
+  await page.goto('/')
+  // Primera vez: elegir la carpeta o importar el Excel; sin «Cargar» ni el aviso de solo para mirar.
+  await expect(page.locator('#inicio')).toBeVisible()
+  await expect(page.locator('#btn-carpeta-inicio')).toBeVisible()
+  await expect(page.locator('#btn-archivos-inicio')).toBeHidden()
+  await expect(page.locator('#franja-mirar')).toBeHidden()
+  await captura(page, '13-inicio', false)
 
-  // Ajustes › Importar desde Excel: propone la planilla leída, con el resumen.
-  await abrirAjustes(page)
-  await expect(page.locator('#fila-carpeta')).toHaveText('Sin elegir: la app usa la planilla de Excel')
-  await expect(page.locator('#ir-planilla')).toBeVisible()
-  await page.click('[data-pag="ajustes"] [data-ir="importar"]')
+  // Ajustes › Importar desde Excel: elegir el Excel muestra el resumen.
+  await page.click('#btn-importar-inicio')
+  await expect(page.locator('[data-pag="importar"]')).toBeVisible()
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-importar-elegir')])
+  await selector.setFiles({ name: 'cartera.xlsx', mimeType: XLSX, buffer: Buffer.from(planillaPrototipo()) })
   const usados = P.MOV.length
   await expect(page.locator('#importar-movimientos')).toHaveText(String(usados))
   await expect(page.locator('#importar-descartados')).toHaveText('0')
@@ -45,7 +61,7 @@ test('importar el Excel: mismos totales, archivos con línea de control, otros a
   await expect(page.locator('#importar-resumen')).toContainText('Al tocar Importar vas a elegir la carpeta de datos')
   await captura(page, '14-importar', false)
   await page.click('#btn-importar')
-  await expect(page.locator('#importar-mensaje')).toContainText(`Importado y verificado: ${usados} movimientos (los mismos que usa el Excel, en el mismo orden)`)
+  await expect(page.locator('#importar-mensaje')).toContainText(`Importado y verificado: ${usados} movimientos (los mismos que el Excel, en el mismo orden)`)
   expect(dialogos).toEqual([]) // carpeta sin datos: no pide confirmar
 
   // Mismos totales.
@@ -65,7 +81,6 @@ test('importar el Excel: mismos totales, archivos con línea de control, otros a
   // Ajustes: ahora la fuente es la carpeta.
   await abrirAjustes(page)
   await expect(page.locator('#fila-carpeta')).toHaveText(/^datos · leída \d\d\/\d\d\/\d{4} \d\d:\d\d$/)
-  await expect(page.locator('#ir-planilla')).toBeHidden()
   await expect(page.locator('#ir-respaldo')).toBeVisible()
   await page.click('[data-pag="ajustes"] [data-ir="carpeta"]')
   await expect(page.locator('#carpeta-archivos .row')).toHaveCount(4)
@@ -228,6 +243,7 @@ test('restos después de la línea de control: avisa, los ignora, no escribe sin
 
   // Importar encima pide confirmar, nombrando el problema; sin confirmar, no escribe nada.
   await page.click('[data-pag="ajustes"] [data-ir="importar"]')
+  await elegirOtroExcel(page, planillaPrototipo())
   await expect(page.locator('#btn-importar')).toBeEnabled()
   await page.click('#btn-importar')
   await expect.poll(() => dialogos.length).toBe(1)
@@ -269,5 +285,32 @@ test('elegir una carpeta que ya tiene los archivos de la app (otro teléfono): l
   await page.click('#btn-carpeta-inicio')
   await expect(page.locator('#v-cartera')).toBeVisible()
   await expect(page.locator('#t-valor')).toHaveText(valorA)
+  expect(errores).toEqual([])
+})
+
+test('exportar a Excel: descarga un .xlsx que al importarlo da los mismos datos; la carpeta no cambia', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await simularCarpeta(page)
+  page.on('dialog', (d) => d.accept())
+  await importarPrototipo(page)
+  await page.click('[data-pag="importar"] [data-atras]')
+  const antes = await leerCarpeta(page)
+  await expect(page.locator('#fila-exportar')).toHaveText('Descarga un .xlsx nuevo con movimientos, catálogo y relleno')
+  const [descarga] = await Promise.all([page.waitForEvent('download'), page.click('#btn-exportar')])
+  expect(descarga.suggestedFilename()).toBe(`inversiones-${P.HOY}.xlsx`)
+  await expect(page.locator('#aviso-flotante')).toContainText(`Exportado: ${P.MOV.length} movimientos`)
+  const bytes = new Uint8Array(readFileSync(await descarga.path()))
+  // La carpeta, igual: ni archivos nuevos ni cambios (la descarga va a Descargas).
+  expect(await leerCarpeta(page)).toEqual(antes)
+  // Ida y vuelta: importar el .xlsx da las mismas tablas (salvo los ids, que se vuelven a numerar).
+  const hojas = (await leerHojas(bytes)).hojas
+  expect([...hojas.keys()]).toEqual(['Movimientos', 'Catálogo', 'Relleno'])
+  const imp = importarPlanilla(procesarPlanilla(hojas), 0.8)
+  const app = leerTablas(Object.fromEntries(TABLAS.map((n: NombreArchivo) => [n, antes[n].texto]))).tablas
+  const sinId = <T extends { id: string }>(m: T) => ({ ...m, id: '' })
+  expect(imp.tablas.movimientos.map(sinId)).toEqual(app.movimientos.map(sinId))
+  expect(imp.tablas.catalogo).toEqual(app.catalogo)
+  expect(imp.tablas.relleno).toEqual(app.relleno)
+  expect(imp.descartados).toEqual([])
   expect(errores).toEqual([])
 })

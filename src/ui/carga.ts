@@ -2,7 +2,8 @@
 // (Compra, Venta, Dividendo y Ratio) y la lista de Ajustes › Movimientos.
 // Las reglas están en src/datos/movimientos.ts; guardar lo hace main.ts con
 // el guardado seguro.
-import { comisionDe, leerNumeroForm, nuevoId, numeroForm, tenenciaEn, validar, type Borrador, type Campo, type ContextoCarga, type Mensaje } from '../datos/movimientos'
+import { splitImplicito, textoSplit } from '../calculo/ratios'
+import { comisionDe, leerNumeroForm, ratioAntesDe, nuevoId, numeroForm, tenenciaEn, validar, type Borrador, type Campo, type ContextoCarga, type Mensaje } from '../datos/movimientos'
 import type { MovApp, OperacionApp } from '../datos/tablas'
 import { $, h, normalizarTexto, vaciar, type Hijo } from './dom'
 import { atras, cerrar, encabezadoHoja } from './hoja'
@@ -31,7 +32,7 @@ const N2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFra
 const pesos = (x: number) => `$ ${N0.format(Math.round(x))}`
 const usd = (x: number) => `u$s ${N2.format(x)}`
 const fechaAR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
-const nombreOp = (op: OperacionApp) => (op === 'Ratio' ? 'Cambio de ratio' : op)
+const nombreOp = (op: OperacionApp) => (op === 'Ratio' ? 'Split o cambio de ratio' : op)
 const ratioTexto = (r: number | null | undefined) => (r ? `${N0.format(r)}:1` : '—')
 
 // ---------- aviso flotante ----------
@@ -118,6 +119,11 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
   const fFecha = campo('fecha', 'Fecha', iFecha)
   const etqCantidad = h('span', { id: 'carga-cantidad-etq' })
   const fCantidad = campo('cantidad', etqCantidad, iCantidad)
+  // Split o cambio de ratio: CEDEARs recibidos con signo (los teclados numéricos no siempre tienen «−»).
+  const btnSigno = h('button', { type: 'button', class: 'signo', id: 'carga-signo', 'aria-label': 'Cambiar el signo (reverse split)', hidden: true }, '±')
+  cajas.get('cantidad')!.append(btnSigno)
+  const ayudaRatio = h('div', { class: 'msg i', id: 'carga-ayuda-ratio', hidden: true }, 'Positivo: te dieron CEDEARs. 0: no cambió la cantidad (BYMA cambió el ratio). Negativo (±): reverse split, te quedan menos.')
+  fCantidad.insertBefore(ayudaRatio, mensajes.get('cantidad')!)
   const fPrecio = campo('precio', 'Precio por CEDEAR', iPrecio, '$')
   const fCcl = campo('ccl', h('span', undefined, 'CCL ', autoCcl), iCcl, '$')
   const fComision = campo('comision', h('span', undefined, 'Comisión ', autoComision), iComision, '$')
@@ -176,6 +182,8 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
     fRatio.hidden = !esRatio
     filaCcl.hidden = esDiv || esRatio
     etqCantidad.textContent = esRatio ? 'CEDEARs recibidos' : 'Cantidad (CEDEARs)'
+    btnSigno.hidden = !esRatio
+    ayudaRatio.hidden = !esRatio
     recalcularAutos()
     const papel = ctx.catalogo.get(b.ticker)
     const tenencia = papel && b.fecha ? tenenciaEn(ctx.movimientos, ctx.validos, b.ticker, b.fecha, b.id) : null
@@ -193,7 +201,14 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
     if (esRatio && papel) {
       const recibidos = leerNumeroForm(b.cantidad) || 0
       const nuevo = leerNumeroForm(b.ratioNuevo)
-      totales.append(fila('CEDEARs', `${N0.format(tenencia ?? 0)} → ${N0.format((tenencia ?? 0) + recibidos)}`), fila('Ratio', `${ratioTexto(papel.ratio)} → ${ratioTexto(nuevo || papel.ratio)}`))
+      const viejo = ratioAntesDe(ctx, b) ?? papel.ratio
+      const q = tenencia ?? 0
+      totales.append(fila('CEDEARs', `${N0.format(q)} → ${N0.format(q + recibidos)}`), fila('Ratio', `${ratioTexto(viejo)} → ${ratioTexto(nuevo || viejo)}`))
+      // El split en EE.UU. que explica el cambio (el valor de la tenencia no cambia).
+      if (q > 0 && q + recibidos > 0 && nuevo && viejo) {
+        const sp = splitImplicito(q, q + recibidos, viejo, nuevo)
+        totales.append(fila('En EE.UU.', Math.abs(sp - 1) < 0.005 ? 'sin split' : textoSplit(sp).replace(/^Split/, 'split').replace(/^Reverse/, 'reverse')))
+      }
     } else if (!esDiv) {
       const monto = (leerNumeroForm(b.precio) || 0) * (leerNumeroForm(b.cantidad) || 0)
       const com = leerNumeroForm(b.comision) || 0
@@ -251,6 +266,13 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
   }
   enlazar(iFecha, 'fecha')
   enlazar(iCantidad, 'cantidad')
+  btnSigno.addEventListener('click', () => {
+    const v = iCantidad.value.trim()
+    iCantidad.value = v.startsWith('-') || v.startsWith('−') ? v.slice(1) : `-${v}`
+    b.cantidad = iCantidad.value
+    refrescar(false)
+    iCantidad.focus()
+  })
   enlazar(iPrecio, 'precio')
   enlazar(iCcl, 'ccl', () => (cclAuto = false))
   enlazar(iComision, 'comision', () => (comisionAuto = false))
@@ -352,7 +374,7 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
   refrescar(false)
   return [
     encabezadoHoja(
-      modoRatio ? (editar ? 'Editar cambio de ratio' : 'Cambio de ratio') : editar ? 'Editar movimiento' : 'Cargar movimiento',
+      modoRatio ? (editar ? 'Editar split o cambio de ratio' : 'Split o cambio de ratio') : editar ? 'Editar movimiento' : 'Cargar movimiento',
       editar ? `${mov!.id} · ${nombreOp(mov!.operacion)} ${mov!.ticker}` : modoRatio ? b.ticker : undefined,
     ),
     cuerpo,

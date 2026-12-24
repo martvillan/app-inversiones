@@ -160,7 +160,7 @@ export function leerTablas(textos: Partial<Record<NombreArchivo, string>>): Lect
       conError = true
       if (!columnasConError.includes(columna)) columnasConError.push(columna)
     }
-    const num = (c: string, minimo: 'mayor' | 'cero', obligatorio: boolean): number | null => {
+    const num = (c: string, minimo: 'mayor' | 'cero' | 'entero', obligatorio: boolean): number | null => {
       const x = leerNumero(f.v(c))
       if (x === null) {
         if (obligatorio) err(c, 'Obligatorio.')
@@ -169,6 +169,7 @@ export function leerTablas(textos: Partial<Record<NombreArchivo, string>>): Lect
       if (Number.isNaN(x)) err(c, `No es un número: "${f.v(c)}".`)
       else if (minimo === 'mayor' && x <= 0) err(c, `Debe ser mayor que 0 (vale ${x}).`)
       else if (minimo === 'cero' && x < 0) err(c, `No puede ser negativo (vale ${x}).`)
+      else if (minimo === 'entero' && !Number.isInteger(x)) err(c, `Tiene que ser un número entero (vale ${x}).`)
       else return x
       return null
     }
@@ -186,7 +187,8 @@ export function leerTablas(textos: Partial<Record<NombreArchivo, string>>): Lect
     const m: MovApp = { id, fecha: fecha ?? '', operacion: operacion ?? 'Compra', ticker, cantidad: null, precio: null, comision: null, ccl: null, dividendo: null, ratioNuevo: null }
     if (operacion === 'Dividendo') m.dividendo = num('dividendo_usd', 'mayor', true)
     else if (operacion === 'Ratio') {
-      m.cantidad = num('cantidad', 'mayor', true)
+      // CEDEARs recibidos: positivo, 0 (split sin CEDEARs) o negativo (reverse split).
+      m.cantidad = num('cantidad', 'entero', true)
       m.ratioNuevo = num('ratio_nuevo', 'mayor', false)
       m.comision = num('comision_ars', 'cero', false)
       m.ccl = num('ccl', 'mayor', !!m.comision)
@@ -212,6 +214,7 @@ export function leerTablas(textos: Partial<Record<NombreArchivo, string>>): Lect
       ccl: m.ccl,
       montoUSD: m.dividendo,
       conError,
+      ...(m.operacion === 'Ratio' ? { ratio: true, ratioNuevo: m.ratioNuevo } : {}),
     })
     filasControl.push({
       fila: f.linea,
@@ -283,6 +286,8 @@ export function importarPlanilla(d: DatosPlanilla, comisionPct = COMISION_INICIA
     const rev = revisarRatios(movsT, r, undefined)
     for (const c of rev.cambios) ratioNuevo.set(`${t} ${c.fecha}`, c.ratioNuevo)
   }
+  // El ratio nuevo de la columna «Ratio nuevo» (Excel exportado por la app), si está.
+  for (const m of d.movimientos) if (m.ratio && m.ratioNuevo && m.ticker && m.fecha) ratioNuevo.set(`${m.ticker} ${m.fecha}`, m.ratioNuevo)
   const ancho = String(validos.length).length
   const movimientos: MovApp[] = []
   let nRatios = 0
@@ -292,7 +297,7 @@ export function importarPlanilla(d: DatosPlanilla, comisionPct = COMISION_INICIA
     const id = `m${String(movimientos.length + 1).padStart(Math.max(4, ancho), '0')}`
     const base = { id, fecha: m.fecha!, ticker: m.ticker!, cantidad: null, precio: null, comision: null, ccl: null, dividendo: null, ratioNuevo: null }
     if (m.operacion === 'Dividendo') movimientos.push({ ...base, operacion: 'Dividendo', dividendo: m.montoUSD })
-    else if (esCambioDeRatio({ fecha: m.fecha!, operacion: m.operacion!, montoARS: m.montoARS ?? 0, comisionARS: m.comisionARS ?? 0, cantidad: m.cantidad ?? 0 })) {
+    else if (esCambioDeRatio({ fecha: m.fecha!, operacion: m.operacion!, montoARS: m.montoARS ?? 0, comisionARS: m.comisionARS ?? 0, cantidad: m.cantidad ?? 0, ratio: m.ratio })) {
       nRatios++
       movimientos.push({ ...base, operacion: 'Ratio', cantidad: m.cantidad, comision: m.comisionARS || null, ccl: m.ccl, ratioNuevo: ratioNuevo.get(`${m.ticker} ${m.fecha}`) ?? null })
     } else movimientos.push({ ...base, operacion: m.operacion!, cantidad: m.cantidad, precio: m.precio, comision: m.comisionARS, ccl: m.ccl })

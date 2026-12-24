@@ -2,7 +2,8 @@
 // con una carpeta real del almacenamiento privado del navegador (OPFS), con
 // otros archivos que la app no debe tocar. Todo con datos inventados.
 import { expect, type Page } from '@playwright/test'
-import { abrirAjustes, cargarPlanilla } from './ayudantes'
+import { abrirAjustes } from './ayudantes'
+import { planillaPrototipo } from './simulacion'
 
 export const ARCHIVOS = ['ajustes.csv', 'catalogo.csv', 'movimientos.csv', 'relleno.csv']
 export const AJENOS: Record<string, string> = { 'cartera.xlsx': 'planilla inventada', 'notas.txt': 'otra cosa' }
@@ -63,11 +64,14 @@ export const valor = async (page: Page) => {
 export const resultado = (page: Page) => page.locator('#t-resultado').innerText()
 export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-/** Carga la planilla del prototipo e importa a la carpeta (vacía). */
-export async function importarPrototipo(page: Page) {
-  await cargarPlanilla(page)
+/** Elige la carpeta (vacía) e importa la planilla del prototipo (o la que se pase); queda abierto Importar desde Excel. */
+export async function importarPrototipo(page: Page, xlsx: Uint8Array = planillaPrototipo()) {
+  await page.goto('/')
+  await page.click('#btn-carpeta-inicio')
   await abrirAjustes(page, 'importar')
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-importar-elegir')])
+  await selector.setFiles({ name: 'cartera.xlsx', mimeType: XLSX, buffer: Buffer.from(xlsx) })
+  await expect(page.locator('#importar-mensaje')).toHaveText(/^Leído: /)
   await page.click('#btn-importar')
   await expect(page.locator('#importar-mensaje')).toContainText('Importado y verificado: ')
 }
-

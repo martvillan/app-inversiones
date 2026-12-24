@@ -268,3 +268,12 @@ body:has(.ov.show) .fab{display:none}
 .ov:has(.sheet.teclado){inset:auto 0 auto 0;top:var(--vv-arriba,0px);height:var(--vv-alto,100dvh)}
 .sheet.teclado{max-height:100%;height:100%;border-radius:0;padding-bottom:calc(var(--vv-alto,60dvh) - 160px)}
 .sheet.teclado .sug{max-height:calc(var(--vv-alto,60dvh) - 150px)}
+
+/* Split o cambio de ratio: botón para el signo de los CEDEARs recibidos. */
+.inp .signo{min-width:40px;min-height:36px;border-radius:8px;background:var(--slot);color:var(--text);font-weight:700;font-size:1.05rem}
+
+/* Dividendos por año: la primera columna (papel) queda fija al desplazarse de costado. */
+.scroll.fija th:first-child,.scroll.fija td:first-child{position:sticky;left:0;z-index:1;background:var(--card);text-align:left;box-shadow:1px 0 0 var(--border)}
+#tabla-div-anios tr.totales td{font-weight:700;border-top:1px solid var(--border)}
+#tabla-div-anios tr.vendido td:first-child{color:var(--sub)}
+#div-anios .kv b small{font-weight:400}

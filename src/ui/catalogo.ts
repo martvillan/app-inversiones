@@ -34,7 +34,7 @@ export interface EntornoCatalogo {
   propios(): string[]
   /** Guardado seguro de los archivos que arma `armar` (con lo leído recién). Texto del aviso, o null si no se guardó. */
   guardar(armar: (l: LecturaTablas) => [NombreArchivo, string][], que: string): Promise<string | null>
-  /** Abre «Cambio de ratio» del papel (un nivel más adentro). */
+  /** Abre «Split o cambio de ratio» del papel (un nivel más adentro). */
   cambioRatio(ticker: string): void
 }
 
@@ -187,7 +187,7 @@ export function fichaPapel(env: EntornoCatalogo, ticker: string | null, opciones
     // Un papel con cambios de ratio: el ratio nuevo se carga con «Cambio de ratio».
     const cambios = original ? l.tablas.movimientos.filter((m) => m.ticker === original && m.operacion === 'Ratio') : []
     if (original && cambios.length && b.ratio.trim() !== base.ratio.trim())
-      r.mensajes.push({ campo: 'ratio', tipo: 'aviso', texto: 'Para un cambio de ratio nuevo usá «Cambio de ratio» (así la tenencia queda bien). Acá solo se corrige el ratio del catálogo.' })
+      r.mensajes.push({ campo: 'ratio', tipo: 'aviso', texto: 'Para un split o cambio de ratio nuevo usá «Split o cambio de ratio» (así la tenencia queda bien). Acá solo se corrige el ratio del catálogo.' })
     const textoDe = (c: CampoPapel) => r.mensajes.filter((m) => m.campo === c).map((m) => h('div', `msg ${m.tipo === 'error' ? 'e' : 'w'}`, m.texto))
     for (const [k, f] of Object.entries(campos)) {
       vaciar(f.msj, ...textoDe(k as CampoPapel))
@@ -203,8 +203,8 @@ export function fichaPapel(env: EntornoCatalogo, ticker: string | null, opciones
       const tenencia = env.tenencia(original)
       vaciar(
         info,
-        h('div', 'sec', 'Cambio de ratio'),
-        h('p', 'cap', conMovs ? `Hoy tenés ${N0.format(tenencia)} CEDEARs.` : 'Sin movimientos.', ' Un cambio de ratio guarda el movimiento y actualiza el ratio del catálogo en el mismo guardado.'),
+        h('div', 'sec', 'Split o cambio de ratio'),
+        h('p', 'cap', conMovs ? `Hoy tenés ${N0.format(tenencia)} CEDEARs.` : 'Sin movimientos.', ' Guarda el movimiento (con los CEDEARs recibidos: más, 0 o menos en un reverse split) y actualiza el ratio del catálogo en el mismo guardado.'),
         cambios.length
           ? h(
               'div',
@@ -214,7 +214,7 @@ export function fichaPapel(env: EntornoCatalogo, ticker: string | null, opciones
               ),
             )
           : null,
-        h('div', 'botones', h('button', { type: 'button', class: 'boton secundario', id: 'papel-cambio-ratio', disabled: tenencia <= 0 }, 'Cambio de ratio')),
+        h('div', 'botones', h('button', { type: 'button', class: 'boton secundario', id: 'papel-cambio-ratio', disabled: tenencia <= 0 }, 'Split o cambio de ratio')),
         tenencia <= 0 ? h('p', 'cap', 'Hace falta tener CEDEARs del papel.') : null,
       )
       if (btnBorrar) {

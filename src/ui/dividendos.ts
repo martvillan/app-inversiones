@@ -1,9 +1,10 @@
 // Pestaña Dividendos (especificación, 6.3).
+import { tablaDividendos } from '../calculo/dividendos'
 import { dividendos12Meses } from '../calculo/periodos'
 import type { Modelo } from '../modelo'
 import { $, colorDe, h, vaciar } from './dom'
 import { prefs } from './estado'
-import { convertir, dinero, dineroConvertido, fecha, nombreMes, pct } from './formato'
+import { convertir, dinero, dineroConvertido, fecha, nombreMes, pct, usd2 } from './formato'
 import { barras } from './graficos'
 
 let alCambiar: () => void = () => {}
@@ -97,6 +98,19 @@ export function pintarDividendos(m: Modelo) {
       )
     }),
   )
+
+  // Por año: papeles en filas (también vendidos), años en columnas (u$s), con la fila de totales.
+  const tabla = tablaDividendos(m.movs)
+  const celda = (v: number | undefined) => h('td', undefined, v ? usd2(v) : '—')
+  vaciar(
+    $('tabla-div-anios'),
+    h('tr', undefined, h('th', undefined, 'Papel'), ...tabla.anios.map((y) => h('th', undefined, y)), h('th', undefined, 'Total')),
+    ...tabla.filas.map((f) =>
+      h('tr', { 'data-ticker': f.ticker, class: m.ahora.posiciones.get(f.ticker)?.abierta ? undefined : 'vendido' }, h('td', undefined, f.ticker), ...tabla.anios.map((y) => celda(f.porAnio.get(y))), h('td', undefined, h('b', undefined, usd2(f.total)))),
+    ),
+    tabla.filas.length ? h('tr', 'totales', h('td', undefined, 'Total'), ...tabla.anios.map((y) => h('td', undefined, usd2(tabla.totales.get(y)!))), h('td', undefined, usd2(tabla.total))) : null,
+  )
+  $('div-anios-vacio').hidden = !!tabla.filas.length
 }
 
 export function iniciarDividendos(cambio: () => void) {

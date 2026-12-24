@@ -16,17 +16,17 @@ Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Carga
 
 - Vite + TypeScript, compilado a `dist/`, Cloudflare Pages (como las otras apps).
 - Instalable, con service worker y aviso de versión nueva (como las otras apps).
-- **Actualizaciones sin pérdida de datos:** una versión nueva solo reemplaza los archivos de la app (el service worker borra únicamente sus copias anteriores de esos archivos). Lo guardado en el navegador se conserva: archivo elegido, copia de la planilla, precios, historial de Tiingo, cola de pedidos pendientes, CCL histórico y preferencias.
+- **Actualizaciones sin pérdida de datos:** una versión nueva solo reemplaza los archivos de la app (el service worker borra únicamente sus copias anteriores de esos archivos). Lo guardado en el navegador se conserva: carpeta elegida, copia de la última lectura, precios, historial de Tiingo, cola de pedidos pendientes, CCL histórico y preferencias.
   - IndexedDB nunca se borra al cambiar de versión: una versión nueva de la base solo agrega almacenes.
   - El estado de Tiingo guardado por una versión anterior se completa con los valores iniciales en los campos que no tenía, sin perder la cola ni el registro de pedidos.
-- Navegadores: los de la familia Chrome (Vivaldi, Chrome, Edge) recuerdan el archivo; en los demás se elige el archivo cada vez (ya resuelto en la prueba técnica).
+- Navegadores: los de la familia Chrome (Vivaldi, Chrome, Edge) eligen y recuerdan la carpeta de datos, con escritura. Los que no permiten elegir carpetas (por ejemplo, Firefox) son solo para mirar (3.9).
 - Celular primero; en pantallas de 900 px o más, dos columnas.
 
 ## 3. Planilla
 
-De dónde salen los datos: de los archivos de la app en la carpeta de datos (3.4). Mientras no se eligió una carpeta con datos (o en un navegador que no permite elegir carpetas), de la planilla `.xlsx`, como antes. La planilla también es el origen de la importación (3.5).
+De dónde salen los datos: de los archivos de la app en la carpeta de datos (3.4). La planilla `.xlsx` ya no es una fuente de datos: solo se lee para importarla (3.5), y la exportación (3.8) escribe un `.xlsx` nuevo en este mismo formato.
 
-Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia (la app se adapta a ella). Lectura, permisos, copia guardada y diagnóstico: se mantiene lo que ya funciona en la prueba técnica.
+Un archivo `.xlsx` con dos hojas (y la de relleno, opcional): la planilla real del usuario, que no se cambia (la app se adapta a ella). Lectura y diagnóstico: se mantiene lo que ya funciona en la prueba técnica.
 
 - **Cada hoja se reconoce por sus títulos, no por su nombre.**
   - La fila de títulos no tiene que ser la 1: es la que más títulos reconocidos tiene entre las primeras 10 filas de la hoja (si dos empatan, la de más arriba).
@@ -43,12 +43,11 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
 - **Archivo con restos al final:** algunas apps de Android guardan la versión nueva encima de la anterior sin acortar el archivo. Si la nueva es más corta, al final quedan bytes de la anterior, con su índice viejo, y el lector común no puede descomprimirlo.
   - El lector de respaldo busca todas las marcas de fin de zip y usa la primera, empezando por el final, cuyo índice se lee entero (encabezados, tamaños y CRC correctos).
   - Avisa cuántos bytes sobran.
-- **Reintento:** si la lectura con el archivo guardado falla, se vuelve a pedir el archivo y se reintenta una vez a los 2 segundos (por si Syncthing lo estaba reemplazando).
 - **Diagnóstico de lectura** (sin datos de la planilla):
   - nombre, tamaño, fecha de modificación, bytes leídos, primeros y últimos bytes, SHA-256 y error;
   - marcas de fin de zip encontradas, cuál se puede usar y bytes sobrantes;
   - por cada entrada del zip: nombre interno, compresión, si usa descriptor de datos, tamaños comprimido y sin comprimir, posición, si entra en el archivo y resultado, con la primera que falla destacada.
-  - Está en Ajustes › Diagnóstico. Cuando hay uno (la lectura falló o usó el lector de respaldo), Ajustes › Planilla muestra el mensaje (por ejemplo, el aviso naranja de restos al final) y el enlace «Ver diagnóstico».
+  - Está en Ajustes › Diagnóstico. Cuando hay uno (la lectura falló o usó el lector de respaldo), Ajustes › Importar desde Excel muestra el mensaje (por ejemplo, el aviso naranja de restos al final) y el enlace «Ver diagnóstico».
 - Los errores dicen hoja, fila, columna (letra y título real) y motivo. Las filas con error no entran en los cálculos; el resto se muestra igual.
 
 ### 3.1 Catálogo
@@ -63,7 +62,7 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
 
 - **Ratio:** también se acepta un número solo.
 - Si Google Sheets guardó "700:1" como hora o duración (700:01:00), se recupera el 700 a partir de las horas, sin los minutos.
-- **País no reconocido:** si el país de un papel de Movimientos no está en la tabla de países (`src/paises.ts`: los del mapa mundial más lugares frecuentes sin dibujo, como Hong Kong, Singapore, Bermuda o Cayman Islands), Ajustes › Planilla avisa «País no reconocido: X (papeles: …)» y el engranaje y la fila Planilla muestran el punto. No impide nada: el papel se cuenta igual y en la lista del mapa aparece con punto gris.
+- **País no reconocido:** si el país de un papel de Movimientos no está en la tabla de países (`src/paises.ts`: los del mapa mundial más lugares frecuentes sin dibujo, como Hong Kong, Singapore, Bermuda o Cayman Islands), Ajustes › Carpeta de datos avisa «País no reconocido: X (papeles: …)» y el engranaje y la fila Carpeta de datos muestran el punto. No impide nada: el papel se cuenta igual y en la lista del mapa aparece con punto gris.
 
 ### 3.2 Movimientos
 
@@ -83,7 +82,7 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
   - Precio obligatorio, 0 o más (mayor que 0 en una Venta);
   - Comision 0 o más;
   - CCL mayor que 0.
-- **Cambio de ratio:** se carga como Compra con Precio 0 y la cantidad de CEDEARs recibidos. El CCL puede faltar (solo hace falta si hay comisión, para pasarla a dólares). El usuario actualiza el ratio en el Catálogo.
+- **Split o cambio de ratio:** como siempre, una Compra con Precio 0 y la cantidad de CEDEARs recibidos (positiva). También la Operación «Ratio», con Cantidad = CEDEARs recibidos (entero: positivo, 0 o negativo, como en 3.6) y la columna opcional «Ratio nuevo» (la que escribe la exportación, 3.8). El CCL puede faltar (solo hace falta si hay comisión, para pasarla a dólares).
 - **Dividendos:** se cobran siempre en dólares. La fila Dividendo usa solo Fecha, Ticker y Dividendo USD (mayor que 0); las demás columnas se ignoran.
 - **Filas que se ignoran sin error** (el usuario arrastra "Compra" y las fórmulas hasta abajo):
   - sin Ticker o sin Cantidad, aunque tengan Operación, comisión o fórmulas;
@@ -115,7 +114,7 @@ La app guarda los datos en sus propios archivos, en una carpeta que elige el usu
 - **Columnas:**
   - `movimientos.csv`: `id;fecha;operacion;ticker;cantidad;precio_ars;comision_ars;ccl;dividendo_usd;ratio_nuevo`.
     - `id` empieza con letra (`m0001`), para que Excel no lo convierta en número. Un id repetido es error.
-    - `operacion`: Compra, Venta, Dividendo o Ratio. Ratio: `cantidad` = CEDEARs recibidos, `ratio_nuevo` el ratio después del cambio (`25:1`); internamente es la compra a cero de 3.2 (precio 0).
+    - `operacion`: Compra, Venta, Dividendo o Ratio. Ratio (split o cambio de ratio): `cantidad` = CEDEARs recibidos, entero positivo, 0 o negativo (reverse split); `ratio_nuevo` el ratio después del cambio (`25:1`); internamente es una compra a cero (precio 0) marcada como cambio de ratio.
   - `catalogo.csv`: `ticker;empresa;sector;pais;ratio` (país en inglés).
   - `relleno.csv`: `ticker`. Si falta el archivo, la lista fija.
   - `ajustes.csv`: `clave;valor`. Por ahora `comision_pct` (0 a 20; inicial 0,8, la de la planilla: precio × cantidad × 0,005 × 1,6). Si falta el archivo, 0,8.
@@ -139,20 +138,20 @@ La app guarda los datos en sus propios archivos, en una carpeta que elige el usu
 
 Ajustes › Archivos › Importar desde Excel.
 
-- **Origen:** la planilla leída (la de hoy, o la última que leyó la app) o «Elegir Excel». El Excel se lee con el lector de la planilla (sección 3) y no se modifica; elegirlo acá no cambia el archivo de la planilla guardado.
+- **Origen:** «Elegir Excel» (o la última planilla que leyó una versión anterior de la app, si quedó guardada en el navegador). El Excel se lee con el lector de la planilla (sección 3) y no se modifica; si la lectura falla o usa el lector de respaldo, el mensaje y el enlace «Ver diagnóstico» aparecen acá. También desde la pantalla de inicio («Importar desde Excel»).
 - **Resumen antes de importar:** movimientos, cambios de ratio, papeles del catálogo, relleno (de la hoja o lista fija), comisión y las filas que no se importan (fila, ticker y motivo: las mismas que hoy no cuentan en los cálculos).
 - **Qué se importa:**
   - los movimientos que usan los cálculos, en el orden de la planilla, con ids `m0001…`;
-  - las compras a cero pasan a «Ratio», con el ratio nuevo calculado como en 3.2 (el último, el del Catálogo);
+  - las compras a cero y las filas «Ratio» pasan a «Ratio»: con el «Ratio nuevo» de la planilla si lo tiene; si no, calculado como en 5.1 (el último, el del Catálogo);
   - el catálogo (sin filas sin ticker; si un ticker se repite, el primero; un ratio inválido queda vacío), el relleno y `comision_pct` (la de la carpeta si ya tenía `ajustes.csv`; si no, 0,8).
 - **Al tocar Importar:** si no hay carpeta, se elige; se pide el permiso si hace falta; si la carpeta ya tiene datos de la app, se pide confirmación (se reemplazan, con copia antes). Se escriben los 4 archivos con el guardado seguro (movimientos al final), se releen y se verifica que los movimientos que usan los cálculos sean los mismos que con el Excel, en el mismo orden: «Importado y verificado: N movimientos…». Si algo falla a mitad, el aviso dice qué archivos ya se habían guardado.
 
 ### 3.6 Cargar y editar movimientos
 
-Solo con la carpeta de datos (con los archivos de la app). Con la planilla, no hay carga: se edita el Excel, como antes. Diseño: `docs/prototipo-carga.html`.
+Solo con la carpeta de datos (con los archivos de la app). En un navegador sin escritura no hay carga (3.9). Diseño: `docs/prototipo-carga.html`.
 
 - **Botón fijo** abajo a la derecha de la pantalla principal, solo con el ícono «+» (para lectores de pantalla: «Cargar movimiento»); no se ve con una ventana abierta. Abre «Cargar movimiento»: Compra, Dividendo o Venta, en ese orden.
-- **Cambio de ratio:** no está en la carga; se carga desde la ficha del papel en el catálogo (3.7), con su propio formulario (fecha, CEDEARs recibidos y ratio nuevo, con las mismas reglas y avisos). Los ya cargados aparecen en Ajustes › Movimientos (filtro Ratio) y en la ficha del papel; tocarlos abre ese formulario, para editar o borrar.
+- **Split o cambio de ratio:** no está en la carga; se carga desde la ficha del papel en el catálogo (3.7), con su propio formulario «Split o cambio de ratio» (fecha, CEDEARs recibidos y ratio nuevo, con las mismas reglas y avisos). Los ya cargados aparecen en Ajustes › Movimientos (filtro «Split o cambio de ratio») y en la ficha del papel; tocarlos abre ese formulario, para editar o borrar.
 - **Campos:**
   - **Papel:** solo del catálogo (los papeles sin errores). Búsqueda por ticker (empieza con) o empresa (contiene), sin distinguir mayúsculas ni tildes; hasta 8 sugerencias. Si no está: «No está en el catálogo» con «Agregar X al catálogo», que abre la ficha de un papel nuevo con ese ticker; al guardarla vuelve a la carga con el papel elegido. Debajo: empresa, ratio y tenencia en esa fecha.
   - **Fecha:** hoy por defecto; no puede ser futura.
@@ -161,22 +160,26 @@ Solo con la carpeta de datos (con los archivos de la app). Con la planilla, no h
     - Comisión: precio × cantidad × el % de Ajustes › Carga, al centavo. Editable; al escribirla deja de calcularse. Se guarda el monto. Vacía = 0.
     - Totales: monto, total con comisión (compra) o neto de comisión (venta) y en dólares.
   - **Dividendo:** el monto cobrado en dólares.
-  - **Cambio de ratio:** CEDEARs recibidos (entero) y ratio nuevo (se propone el del catálogo). Totales: CEDEARs antes → después y ratio viejo → nuevo.
+  - **Split o cambio de ratio:** CEDEARs recibidos (entero: positivo si te dieron CEDEARs, 0 si no cambió la cantidad, negativo en un reverse split; el botón «±» cambia el signo, porque los teclados numéricos no siempre tienen «−») y ratio nuevo (se propone el del catálogo; puede ser igual al anterior). Totales: CEDEARs antes → después, ratio viejo → nuevo y el split en EE.UU. que explica el cambio (= después ÷ antes × ratio viejo ÷ ratio nuevo: «split 2:1», «reverse split 1:10» o «sin split»). Los cuatro casos:
+    1. split en EE.UU., más CEDEARs y el ratio igual (como BKNG);
+    2. cambio de ratio del CEDEAR, más CEDEARs, sin split en EE.UU.;
+    3. split en EE.UU. y BYMA cambia el ratio, sin CEDEARs nuevos (0);
+    4. reverse split: menos CEDEARs (negativo).
   - Los números se escriben con coma o punto decimal; «1.234» con punto es mil doscientos treinta y cuatro.
 - **Validaciones** (al escribir; lo que falta, al tocar Guardar):
-  - **Errores** (no se guarda): papel fuera del catálogo, fecha futura, números inválidos, cantidad no entera, precio o CCL no mayores que cero, comisión negativa; una venta que supera la tenencia a esa fecha («Al dd/mm/aaaa tenés N CEDEARs de X: no podés vender más»); un cambio que deja una venta posterior sin tenencia (por ejemplo, bajar o mover una compra); un Ratio sin tenencia en esa fecha. Una venta de más que ya venía en los datos no bloquea otros cambios.
-  - **Avisos** (se puede guardar): precio a más de 15% del CEDEAR en esa fecha (precio del papel ÷ ratio vigente × CCL, como en la valuación; sin precio, sin aviso); CCL a más de 25% del de esa fecha; posible duplicado (mismo papel, día y operación, y misma cantidad o, en dividendos, el mismo monto). En un Ratio que es el último cambio del papel: ratio nuevo distinto (más de 1%) de ratio actual × CEDEARs después ÷ antes.
+  - **Errores** (no se guarda): papel fuera del catálogo, fecha futura, números inválidos, cantidad no entera, precio o CCL no mayores que cero, comisión negativa; una venta que supera la tenencia a esa fecha («Al dd/mm/aaaa tenés N CEDEARs de X: no podés vender más»); un cambio que deja una venta posterior sin tenencia (por ejemplo, bajar o mover una compra, o un reverse split); un split o cambio de ratio sin tenencia en esa fecha; un reverse split que deja la tenencia en cero o negativa («…un reverse split tiene que dejar al menos 1 (te quedarían N)»). Una venta de más que ya venía en los datos no bloquea otros cambios.
+  - **Avisos** (se puede guardar): precio a más de 15% del CEDEAR en esa fecha (precio del papel ÷ ratio vigente × CCL, como en la valuación; sin precio, sin aviso); CCL a más de 25% del de esa fecha; posible duplicado (mismo papel, día y operación, y misma cantidad o, en dividendos, el mismo monto). En un split o cambio de ratio: si el split en EE.UU. que resulta (ver los totales) no es n:1 ni 1:n (con 1% de tolerancia), «¿Son correctos los CEDEARs recibidos y el ratio nuevo?».
   - La tenencia en una fecha incluye los movimientos de ese día (sin contar el que se edita).
 - **Guardar:** con el guardado seguro (3.4). Si movimientos.csv cambió en la carpeta desde la última lectura, no se guarda: se carga la versión nueva, el formulario queda como estaba y se vuelve a guardar. Si el archivo tiene problemas en su línea de control, pide confirmación. Después de releer, verifica que el movimiento esté igual en el archivo y lo dice en un aviso que desaparece solo («Guardado: Compra KO · 20/12/2026 · 3 CEDEARs · a $ 26.000. Verificado.»).
   - Uno nuevo va al final del archivo, con el id siguiente (`m0001…`); uno editado queda en su lugar. Las demás filas se escriben como se leyeron, también las que tienen errores.
-  - **Ratio y catálogo:** si es el último cambio de ratio del papel, el ratio del catálogo pasa a ser el ratio nuevo, en el mismo guardado. Si se borra (o se cambia) el último, el catálogo toma el del cambio anterior; si no queda ninguno, vuelve al ratio anterior (ratio nuevo × CEDEARs antes ÷ CEDEARs después, como en 5.1), solo si el catálogo todavía tenía el de ese cambio.
-- **Ajustes › Datos › Movimientos** (con carpeta): búsqueda por papel (ticker o empresa), filtro por operación, cantidad de movimientos; lista de los más nuevos a los más viejos (en el mismo día, el último del archivo primero), de a 100 («Mostrar más»). Cada fila: papel, operación, fecha y, a la derecha, CEDEARs y monto con CCL, el dividendo o el ratio nuevo; las filas con errores, marcadas en rojo con el error. Tocar una abre «Editar movimiento» (con «Borrar», que pide confirmación y no se permite si deja una venta sin tenencia). «Cargar movimiento» al final. Sin carpeta, el control de movimientos de la planilla.
+  - **Ratio y catálogo:** si es el último cambio de ratio del papel, el ratio del catálogo pasa a ser el ratio nuevo, en el mismo guardado. Si se borra (o se cambia) el último, el catálogo toma el del cambio anterior; si no queda ninguno, vuelve al ratio anterior (ratio nuevo × CEDEARs antes ÷ CEDEARs después × el split de Tiingo dentro de ±60 días, como en 5.1), solo si el catálogo todavía tenía el de ese cambio.
+- **Ajustes › Datos › Movimientos** (con carpeta): búsqueda por papel (ticker o empresa), filtro por operación, cantidad de movimientos; lista de los más nuevos a los más viejos (en el mismo día, el último del archivo primero), de a 100 («Mostrar más»). Cada fila: papel, operación, fecha y, a la derecha, CEDEARs y monto con CCL, el dividendo o el ratio nuevo; las filas con errores, marcadas en rojo con el error. Tocar una abre «Editar movimiento» (con «Borrar», que pide confirmación y no se permite si deja una venta sin tenencia). «Cargar movimiento» al final. En un navegador sin escritura, el control de movimientos (cada fila de `movimientos.csv`, sin montos, usada o descartada).
 - **Ajustes › Carga › Comisión:** el % para compras y ventas nuevas (0 a 20; inicial 0,8), en `ajustes.csv`, con el guardado seguro. Cambiarlo no toca los movimientos ya cargados.
 - **Teclado del teléfono:** al escribir en un campo con sugerencias (papel, sector, país), la ventana sube y ocupa la parte visible de la pantalla, desde arriba, con el campo arriba de todo, para que la lista de sugerencias se vea entera sobre el teclado. La página declara `interactive-widget=resizes-content` y, además, la ventana sigue el alto visible (`visualViewport`).
 
 ### 3.7 Catálogo, sectores y relleno
 
-Solo con la carpeta de datos, con el guardado seguro (3.4): si el archivo cambió en la carpeta no se guarda, se hace una copia en `respaldo/`, se relee y se verifica que quedó con las filas escritas; un aviso lo dice («… Verificado.»). Las filas que no cambian se escriben como se leyeron. Sin carpeta, Catálogo y Relleno muestran lo de la planilla, como antes.
+Solo con la carpeta de datos, con el guardado seguro (3.4): si el archivo cambió en la carpeta no se guarda, se hace una copia en `respaldo/`, se relee y se verifica que quedó con las filas escritas; un aviso lo dice («… Verificado.»). Las filas que no cambian se escriben como se leyeron. En un navegador sin escritura, Catálogo y Relleno solo muestran lo leído.
 
 - **Ajustes › Datos › Catálogo:** búsqueda (ticker, empresa, sector o país; sin distinguir mayúsculas ni tildes), cantidad de papeles y lista A-Z: ticker, empresa · sector · país, ratio y, si tiene movimientos, los CEDEARs de hoy; las filas con errores, en rojo. Tocar una abre su ficha. Al final, «Agregar papel» y «Pegar varios».
 - **Ficha del papel:** ticker, empresa, sector, país y ratio (`10` o `10:1`, mayor que 0).
@@ -184,12 +187,31 @@ Solo con la carpeta de datos, con el guardado seguro (3.4): si el archivo cambi�
   - **Sector:** lista con la cantidad de papeles de cada uno y «Agregar «X»» si lo escrito no existe. Mayúsculas y tildes no cuentan como diferencia: «tecnologia» se guarda como el sector existente («Tecnología»). Uno nuevo es aviso.
   - **País:** la lista completa (`src/paises.ts`), con búsqueda en inglés, en español y abreviaturas (USA, EE.UU., UK…); sin búsqueda, los ya usados en el catálogo arriba. Se guarda en inglés. Uno que no se reconoce es error.
   - **Borrar del catálogo:** con confirmación, solo papeles sin movimientos.
-  - **Ratio:** en un papel con cambios de ratio, editarlo acá avisa que para un cambio nuevo se usa «Cambio de ratio»; acá solo se corrige el del catálogo.
-  - **Cambio de ratio:** fecha, CEDEARs recibidos y ratio nuevo, con el resumen antes → después. Guarda el movimiento y actualiza el ratio del catálogo en el mismo guardado, con las reglas y avisos de 3.6. Hace falta tener CEDEARs del papel. Debajo, los cambios de ratio ya cargados del papel. Después de guardar, la ficha se actualiza.
+  - **Ratio:** en un papel con cambios de ratio, editarlo acá avisa que para un cambio nuevo se usa «Split o cambio de ratio»; acá solo se corrige el del catálogo.
+  - **Split o cambio de ratio:** fecha, CEDEARs recibidos (positivo, 0 o negativo) y ratio nuevo, con el resumen antes → después. Guarda el movimiento y actualiza el ratio del catálogo en el mismo guardado, con las reglas y avisos de 3.6. Hace falta tener CEDEARs del papel. Debajo, los cambios de ratio ya cargados del papel. Después de guardar, la ficha se actualiza.
   - Un papel nuevo va al final de `catalogo.csv`; uno editado queda en su lugar.
 - **Pegar varios:** un papel por línea (Ticker, Empresa, Sector, País, Ratio), separados por tabulación (copiado de Excel o de Hojas de cálculo), «;» o comas; un encabezado «Ticker…» se ignora. Vista previa por fila: error (faltan columnas, ticker no válido, ya en el catálogo o repetido en lo pegado, país no reconocido, ratio no válido) o aviso (sector nuevo). Se agregan solo las filas sin error, al final, con el país en inglés y el sector con la escritura existente.
 - **Ajustes › Datos › Sectores:** cada sector con la cantidad de papeles. Tocar uno permite renombrarlo; con el nombre de otro sector (mayúsculas y tildes no cuentan) se unen en ese. Pide confirmación, guarda una copia de `catalogo.csv` en `respaldo/` y cambia todos sus papeles en un solo guardado.
 - **Ajustes › Datos › Relleno:** los tickers de `relleno.csv` (o, si no está o está vacío, la lista fija: el primer cambio crea `relleno.csv` con esa lista y el cambio), cada uno con «×» para quitarlo (con confirmación); los que son papeles de la cartera, con borde punteado (no se usan como relleno). «Agregar uno o pegar varios»: tickers separados por espacios, comas, «;» o líneas; vista previa con error (ticker no válido) o aviso (ya está, o es un papel de la cartera).
+
+### 3.8 Exportar a Excel
+
+Ajustes › Archivos › Exportar a Excel: descarga un `.xlsx` nuevo, `inversiones-aaaa-mm-dd.xlsx`, armado en el teléfono (sin librerías ni servicios). No modifica ningún archivo: ni la carpeta de datos ni el Excel.
+
+- Hojas Movimientos, Catálogo y Relleno, con los títulos que reconoce la importación (sección 3) en la fila 1, congelada:
+  - Movimientos: Fecha (fecha de Excel, `dd/mm/yyyy`), CCL, Ticker, Precio, Cantidad, Comision, Operación (Compra, Venta, Dividendo o Ratio), Dividendo USD y Ratio nuevo (solo en Ratio). Las filas con errores no se exportan (el aviso dice cuántas).
+  - Catálogo: Ticker, Name, Ratio, Industry, Location (el país en inglés).
+  - Relleno: «Relleno» y un ticker por fila.
+- Exportar e importar da los mismos datos (los ids se vuelven a numerar).
+- Un aviso dice cuántos movimientos, papeles y tickers de relleno se exportaron. También funciona en un navegador sin escritura (solo descarga).
+
+### 3.9 Navegadores sin escritura
+
+Un navegador sin `showDirectoryPicker` (por ejemplo, Firefox) no puede guardar en la carpeta: es solo para mirar. La app no se rompe:
+
+- Franja arriba: «Este navegador es solo para mirar: muestra la última copia guardada y no permite cargar ni editar.»
+- Muestra la última copia guardada en ese navegador. Para verla al día, «Elegir archivos de datos» (inicio o Ajustes › Carpeta de datos) lee los archivos de la app que se elijan (`movimientos.csv`, `catalogo.csv`, `relleno.csv`, `ajustes.csv`; los demás se ignoran), sin modificarlos, y guarda la lectura como copia.
+- Sin «+», sin editar movimientos, catálogo, sectores, relleno ni comisión, sin importar ni respaldo. Movimientos, Catálogo y Relleno muestran lo leído. Exportar a Excel sí.
 
 ## 4. Fuentes de datos
 
@@ -223,9 +245,9 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
   - Los tickers se piden en orden aleatorio, mezclados con los de relleno.
 - **Qué tickers se piden:** los papeles que aparecen en Movimientos (incluidos los ya vendidos y los que solo tienen dividendos), SPY y el relleno. El resto del Catálogo (por ejemplo, bonos o acciones argentinas que nunca se operaron) no se consulta.
 - **Relleno**, para que las fuentes no puedan deducir la cartera; no se muestra en Cartera, Análisis ni Dividendos:
-  - sale de la hoja «Relleno» de la planilla (sección 3.3) o, si no existe o está vacía, de una lista fija de 50 acciones y ETF populares de EE.UU.;
+  - sale de `relleno.csv` (sección 3.4) o, si no existe o está vacío, de una lista fija de 50 acciones y ETF populares de EE.UU.;
   - los tickers de relleno que coinciden con papeles de Movimientos (y SPY) no cuentan como relleno;
-  - Ajustes › Relleno muestra, con la planilla, cuántos se usaron, de dónde salieron (hoja «Relleno» o lista fija) y la lista de esos tickers, de la A a la Z; con la carpeta, la lista editable (3.7).
+  - Ajustes › Relleno muestra cuántos se usaron y de dónde salieron (`relleno.csv` o lista fija); con la carpeta, la lista editable (3.7); en un navegador sin escritura, la lista de esos tickers, de la A a la Z.
   - Con menos papeles en el Catálogo consultado, la cobertura depende del relleno: conviene que tenga bastantes tickers.
 - **Límite de Finnhub (60 consultas por minuto):** los precios se piden de a 40. Los tickers que Finnhub no responde por el límite usan data912 mientras tanto y se vuelven a pedir una vez, un minuto después, también en orden aleatorio.
 - **CCL de fechas pasadas (ArgentinaDatos):** se pide como máximo una vez por día, cuando faltan fechas. Solo se piden fechas: nada de la cartera.
@@ -247,17 +269,19 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 - **Resultado del papel** = valor − costo + dividendos del papel. El % es sobre el costo. (En Análisis, los dividendos cuentan solo con la tilde «Con dividendos».)
 - **Rendimiento por dividendos** = dividendos de los últimos 12 meses ÷ costo.
 - **Fechas pasadas, en unidades de hoy** (evolución, cierres mensuales, resultado por período y la comparación contra SPY):
-  - **Cantidades:** cuando hay un cambio de ratio (compra con monto 0 y tenencia previa), el ratio anterior = ratio actual × cantidad antes ÷ cantidad después. Así la tenencia de antes queda expresada en CEDEARs de hoy.
+  - **Cantidades:** cuando hay un split o cambio de ratio (compra con monto 0 y tenencia previa), el ratio anterior = ratio actual × cantidad antes ÷ cantidad después. Así la tenencia de antes queda expresada en CEDEARs de hoy. Con 0 CEDEARs recibidos el factor es 1 (el catálogo ya tiene el ratio nuevo y el precio se ajusta por el split de Tiingo); con un número negativo (reverse split) el factor es mayor que 1.
   - **Precios:** el cierre de Tiingo de una fecha pasada se divide por el producto de los splits en EE.UU. posteriores a esa fecha (solo splits, no dividendos). Así queda expresado en acciones de hoy.
   - Con las dos cosas, el valor de la tenencia no salta ni con el split ni con la acreditación de los CEDEARs nuevos, sea cual sea el papel.
   - **Entre el split en EE.UU. y la compra a cero** (la acreditación puede demorar días): la tenencia se valúa como si los CEDEARs nuevos ya estuvieran acreditados desde el split. Lo que se tiene en dólares no cambió; solo cambió la unidad.
   - **Cambio de ratio del CEDEAR sin split en EE.UU.:** no hay ajuste de precio; solo cambia el ratio.
+  - Los cuatro casos de 3.6 (split con el ratio igual, cambio de ratio sin split, split con 0 CEDEARs, reverse split) tienen pruebas que verifican que el valor y el de SPY no saltan, día por día, en los cierres mensuales y en el resultado contra SPY (`tests/splits.test.ts`).
   - **Sin los splits todavía** (historial guardado por una versión anterior, mientras se vuelve a descargar): un papel con compra a cero figura «Sin datos» en las fechas anteriores a su último cambio, en vez de un valor posiblemente equivocado. Ajustes › Cambios de ratio lo avisa.
 - **Cambios de ratio** (Ajustes › Cambios de ratio, sin montos): por cada papel de Movimientos con compra a cero y tenencia previa, una fila con ticker, fecha de la compra a cero, CEDEARs antes → después, ratio viejo calculado (= ratio nuevo × antes ÷ después × split), ratio nuevo (el del Catálogo, o el que sigue si hubo varios), split de Tiingo asociado (el más cercano dentro de ±60 días, con fecha y factor; «ninguno» o «sin datos todavía») y una nota:
-  - «Split X:1 en EE.UU.; acreditado N días después»;
+  - «Split X:1 en EE.UU.; acreditado N días después» (o «Reverse split 1:X…»);
+  - con 0 CEDEARs: «Split X:1 en EE.UU.; BYMA cambió el ratio y no se acreditaron CEDEARs…» (o «Sin split en EE.UU. y sin CEDEARs recibidos.»);
   - «Cambio de ratio del CEDEAR, sin split en EE.UU.»;
   - si el split y los CEDEARs no se multiplicaron por lo mismo, que también cambió el ratio del CEDEAR.
-  - Además, cada split de Tiingo con tenencia y sin compra a cero cerca: «split … sin compra a cero: ¿falta cargar los CEDEARs recibidos?».
+  - Además, cada split de Tiingo con tenencia y sin «Split o cambio de ratio» (ni compra a cero) cerca: «split … sin «Split o cambio de ratio» cargado (ni compra a cero): ¿falta cargarlo?». Un «Split o cambio de ratio» con 0 CEDEARs cuenta: no da este aviso.
 
 ### 5.2 Cartera
 
@@ -296,14 +320,14 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - **Ajustes** (engranaje arriba a la derecha; diseño en `docs/prototipo-carga.html`): una ventana con niveles.
   - Encabezado de cada nivel: «‹» para volver (no en el primero), título y ✕ para cerrar todo. «Atrás» de Android vuelve un nivel; desde el primero, cierra. Cada nivel es una entrada del historial del navegador. Al volver, el nivel anterior queda a la altura en que estaba.
   - Primer nivel, por grupos, con un resumen en cada fila:
-    - **Datos:** Movimientos (con carpeta: lista para buscar, cargar, editar y borrar, 3.6; sin carpeta: control de movimientos de la planilla), Catálogo (con carpeta: buscar, agregar, editar, borrar y pegar varios, 3.7; sin carpeta, los papeles de la hoja Catálogo, A-Z, con empresa, sector, país y ratio; los que tienen error, en rojo), Sectores (con carpeta, 3.7) y Relleno (con carpeta, editable, 3.7);
+    - **Datos:** Movimientos (con carpeta: lista para buscar, cargar, editar y borrar, 3.6; sin escritura: control de movimientos), Catálogo (con carpeta: buscar, agregar, editar, borrar y pegar varios, 3.7; sin escritura, los papeles leídos, A-Z, con empresa, sector, país y ratio; los que tienen error, en rojo), Sectores (con carpeta, 3.7) y Relleno (con carpeta, editable, 3.7);
     - **Carga:** Comisión % (3.6);
-    - **Archivos:** Carpeta de datos (carpeta, permiso, cada archivo con filas, fecha y problemas, elegir otra o volver a leer, errores y avisos de los archivos), Respaldo (solo con carpeta), Importar desde Excel y Planilla (solo sin carpeta: archivo leído, elegir o volver a leer, errores y avisos de la planilla);
+    - **Archivos:** Carpeta de datos (carpeta, permiso, cada archivo con filas, fecha y problemas, elegir otra o volver a leer, errores y avisos de los archivos; sin escritura, los archivos elegidos y «Elegir archivos de datos»), Respaldo (solo con carpeta), Importar desde Excel (no sin escritura) y Exportar a Excel (3.8);
     - **Apariencia:** Tema;
     - **Fuentes:** Precios de hoy, Historial y Cambios de ratio;
     - **App:** Diagnóstico, Versión y datos de la compilación.
-  - **Avisos:** el punto del engranaje sigue (naranja; rojo si la planilla tiene errores o no se pudo leer) y también aparece en la fila correspondiente (Carpeta de datos o Planilla, Precios de hoy, Historial o Cambios de ratio). «Ver» en la franja de errores abre Ajustes › Carpeta de datos (o Planilla, sin carpeta); «‹» vuelve a Ajustes.
-  - **Inicio** (sin datos): «Elegir carpeta de datos» (si ya tiene los archivos de la app, por ejemplo desde otro teléfono, los lee) y «Elegir archivo de Excel».
+  - **Avisos:** el punto del engranaje sigue (naranja; rojo si los archivos tienen errores o no se pudieron leer) y también aparece en la fila correspondiente (Carpeta de datos, Precios de hoy, Historial o Cambios de ratio). «Ver» en la franja de errores abre Ajustes › Carpeta de datos; «‹» vuelve a Ajustes.
+  - **Inicio** (sin datos): «Elegir carpeta de datos» (si ya tiene los archivos de la app, por ejemplo desde otro teléfono, los lee) e «Importar desde Excel». En un navegador sin escritura, solo «Elegir archivos de datos» (3.9).
 
 - **Montos:** en u$s, siempre con dos decimales (u$s 12,34), en todas las pantallas, incluidos los dividendos. En pesos, sin decimales ($ 1.235). Los % con un decimal. Un monto menor a medio centavo (en $, a medio peso) se muestra como cero, sin signo y en gris. Las marcas del eje de los gráficos son compactas (u$s 12 k); al tocar el gráfico, los valores van con centavos.
 
@@ -318,8 +342,9 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
   - Posición: CEDEARs, Acciones, Valor.
   - Precios: Precio promedio (u$s), Precio actual (u$s), Precio del CEDEAR ($), Ratio.
   - Resultado y dividendos: Resultado, Dividendos cobrados, Rendimiento por dividendos.
+  - Dividendos por año (solo si cobró alguno): por cada año, el total cobrado (u$s) y el rendimiento = dividendos de ese año ÷ costo de la posición al 31/12 de ese año (en el año en curso, «(en curso)», el costo actual); «—» si al cierre del año no tenía el papel. Los años más recientes arriba.
   - Contra SPY: el papel, SPY, Diferencia y gráfico de líneas (papel, SPY e invertido).
-  - Movimientos.
+  - Movimientos (un split o cambio de ratio, como «Split o cambio de ratio», con los CEDEARs recibidos con su signo).
   - **Pasar de papel:** deslizar a la izquierda abre el papel siguiente y a la derecha el anterior, en el mismo orden que la lista de Cartera (A-Z, Tamaño o Resultado, el que esté elegido).
     - En el primero y en el último no hace nada (no da la vuelta).
     - Sobre los gráficos, el deslizamiento mueve la línea del gráfico y no cambia de papel.
@@ -342,6 +367,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - **Acumulado por papel:** barras verticales de mayor a menor, un ticker por barra (texto inclinado). Tocando una barra se ve la empresa y el monto.
 - **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año.
 - **Tabla por papel:** total, últimos 12 meses y rendimiento.
+- **Por año (u$s):** papeles en filas (también los vendidos que cobraron dividendos, con el ticker en gris) y años en columnas, del más reciente al más viejo, más la columna Total; ordenada por total cobrado, de mayor a menor; al final, la fila de totales por año. La primera columna (papel) queda fija al desplazarse de costado. Siempre todos los años, en dólares (sin pasar a pesos). Los totales coinciden con el detalle de cada papel y con los movimientos (`tests/dividendos.test.ts`).
 
 ## 7. Diseño
 

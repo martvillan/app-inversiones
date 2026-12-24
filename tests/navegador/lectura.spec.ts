@@ -1,6 +1,7 @@
-// Pruebas en Chromium real con la app compilada: el mismo camino de código
-// que en el celular (read-excel-file + fflate en su versión de navegador,
-// con la CSP del sitio).
+// Lectura del Excel para importarlo (Ajustes › Importar desde Excel), en
+// Chromium real con la app compilada: el mismo camino de código que en el
+// celular (read-excel-file + fflate en su versión de navegador, con la CSP
+// del sitio). Solo se lee: estas pruebas no importan.
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { planillaDe, planillaGrande, TITULOS_CAT, TITULOS_MOV, type Valor } from '../generar'
@@ -42,9 +43,10 @@ async function prepararPagina(page: Page, conAPI: boolean, bytes?: Uint8Array) {
 }
 
 async function elegir(page: Page, conAPI: boolean, archivo: { name: string; buffer: Buffer } | string = EJEMPLO) {
-  // Sin datos guardados, el botón está en la pantalla de inicio.
-  if (conAPI) return page.click('#btn-elegir-inicio')
-  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
+  // Sin datos guardados: «Importar desde Excel» en la pantalla de inicio, y ahí «Elegir Excel».
+  await page.click('#btn-importar-inicio')
+  if (conAPI) return page.click('#btn-importar-elegir')
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-importar-elegir')])
   await selector.setFiles(typeof archivo === 'string' ? archivo : { ...archivo, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
 
@@ -56,12 +58,9 @@ for (const conAPI of [true, false]) {
     const errores = await prepararPagina(page, conAPI)
     await page.goto('/')
     await elegir(page, conAPI)
-    await expect(page.locator('#archivo-mensaje')).toHaveText(
-      'Leído correctamente (8 movimientos, 5 papeles en el catálogo).',
-    )
-    await expect(page.locator('#diagnostico')).toBeHidden()
-    await expect(page.locator('#errores')).toBeHidden()
-    await expect(page.locator('#v-cartera')).toBeVisible()
+    await expect(page.locator('#importar-mensaje')).toHaveText('Leído: 8 movimientos, 5 papeles en el catálogo.')
+    await expect(page.locator('#btn-ver-diagnostico')).toBeHidden()
+    await expect(page.locator('#btn-importar')).toBeEnabled()
     await expect(page.locator('#franja-errores')).toBeHidden()
     expect(errores).toEqual([])
   })
@@ -71,10 +70,7 @@ for (const conAPI of [true, false]) {
     const errores = await prepararPagina(page, conAPI, grande)
     await page.goto('/')
     await elegir(page, conAPI, { name: 'grande.xlsx', buffer: Buffer.from(grande) })
-    await expect(page.locator('#archivo-mensaje')).toHaveText(
-      'Leído correctamente (6000 movimientos, 5 papeles en el catálogo).',
-      { timeout: 20_000 },
-    )
+    await expect(page.locator('#importar-mensaje')).toHaveText('Leído: 6000 movimientos, 5 papeles en el catálogo.', { timeout: 20_000 })
     expect(errores).toEqual([])
   })
 }
@@ -84,11 +80,9 @@ test('un archivo dañado muestra el diagnóstico con la causa y la verificación
   await page.goto('/')
   const cortado = readFileSync(GOOGLE).subarray(0, 4000)
   await elegir(page, false, { name: 'cortado.xlsx', buffer: cortado })
-  // Franja arriba con acceso a la ventana del archivo.
-  await expect(page.locator('#franja-errores')).toContainText('No se pudo leer la planilla.')
-  await page.click('#btn-ver-errores')
-  // Ajustes › Planilla, con el enlace al diagnóstico.
-  await expect(page.locator('[data-pag="planilla"]')).toBeVisible()
+  // Ajustes › Importar desde Excel: el error, con el enlace al diagnóstico; no se puede importar.
+  await expect(page.locator('#importar-mensaje')).toContainText('No se pudo leer "cortado.xlsx": ')
+  await expect(page.locator('#btn-importar')).toBeDisabled()
   await page.click('#btn-ver-diagnostico')
   await expect(page.locator('#diagnostico-texto')).toBeVisible()
   const diag = await page.locator('#diagnostico-texto').innerText()
@@ -109,13 +103,11 @@ test('archivo sobrescrito sin acortar: lee la versión nueva y avisa de los rest
   const mezcla = viejo.slice()
   mezcla.set(nuevo, 0)
   await elegir(page, false, { name: 'editado.xlsx', buffer: Buffer.from(mezcla) })
-  await expect(page.locator('#archivo-mensaje')).toContainText('Leído correctamente con el lector de respaldo (200 movimientos, 1 papeles en el catálogo).')
-  await expect(page.locator('#archivo-mensaje')).toContainText(`El archivo tiene ${(viejo.length - nuevo.length).toLocaleString('es-AR')} bytes de más al final`)
-  // Aviso naranja en Planilla; el diagnóstico, en Ajustes › Diagnóstico.
-  await page.click('#btn-ajustes')
-  await page.click('[data-ir="planilla"]')
-  await expect(page.locator('#archivo-mensaje')).toHaveClass(/aviso/)
-  await page.click('[data-pag="planilla"] [data-atras]')
+  await expect(page.locator('#importar-mensaje')).toContainText('Leído con el lector de respaldo: 200 movimientos, 1 papeles en el catálogo.')
+  await expect(page.locator('#importar-mensaje')).toContainText(`El archivo tiene ${(viejo.length - nuevo.length).toLocaleString('es-AR')} bytes de más al final`)
+  // Aviso naranja; el diagnóstico, en Ajustes › Diagnóstico.
+  await expect(page.locator('#importar-mensaje')).toHaveClass(/aviso/)
+  await page.click('[data-pag="importar"] [data-atras]')
   await expect(page.locator('#fila-diagnostico')).toHaveText('De la última lectura')
   await page.click('[data-pag="ajustes"] [data-ir="diagnostico"]')
   await expect(page.locator('#diagnostico-texto')).toBeVisible()
@@ -124,27 +116,4 @@ test('archivo sobrescrito sin acortar: lee la versión nueva y avisa de los rest
   expect(diag).toContain('← primera que falla')
   expect(diag).not.toContain('Coca')
   expect(errores).toEqual([])
-})
-
-test('"Permitir acceso" lee el archivo sin tocar "Volver a leer"', async ({ page }) => {
-  await prepararPagina(page, true)
-  await page.goto('/')
-  await elegir(page, true)
-  await expect(page.locator('#archivo-mensaje')).toContainText('Leído correctamente')
-
-  // Al reabrir, el navegador pide confirmar el permiso (como en Android).
-  await page.addInitScript(() => {
-    const P = FileSystemHandle.prototype as unknown as Record<string, unknown>
-    let concedido = false
-    P.queryPermission = async () => (concedido ? 'granted' : 'prompt')
-    P.requestPermission = async () => ((concedido = true), 'granted')
-  })
-  await page.reload()
-  // Franja arriba con el botón, sin abrir la ventana.
-  await expect(page.locator('#franja-permiso')).toBeVisible()
-  await expect(page.locator('#btn-permitir')).toBeVisible()
-  await expect(page.locator('#archivo-info')).toContainText('Mostrando la copia guardada')
-  await page.click('#btn-permitir')
-  await expect(page.locator('#archivo-mensaje')).toHaveText('Leído correctamente (8 movimientos, 5 papeles en el catálogo).')
-  await expect(page.locator('#franja-permiso')).toBeHidden()
 })

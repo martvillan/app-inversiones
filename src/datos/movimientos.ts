@@ -1,6 +1,7 @@
 // Carga y edición de movimientos (etapa 3): validación del formulario,
 // tenencia a una fecha, comisión, ids y los archivos que cambian al guardar.
 // Funciones puras (sin DOM): las fuentes de precios y CCL llegan por el contexto.
+import { splitImplicito, splitRedondo, textoSplit } from '../calculo/ratios'
 import { escribirCSV, fechaCSV, leerNumero, numeroCSV } from './csv'
 import { COLUMNAS, type LecturaTablas, type MovApp, type NombreArchivo, type OperacionApp } from './tablas'
 
@@ -49,6 +50,28 @@ export interface ContextoCarga {
   precioCedear(ticker: string, fecha: string): number | null
   /** CCL de una fecha (null = sin datos). */
   ccl(fecha: string): number | null
+  /**
+   * Split de Tiingo del papel cerca de esa fecha (±60 días): su factor, 1 si
+   * no hubo, null si todavía no se conocen los splits.
+   */
+  splitEn?(ticker: string, fecha: string): number | null
+}
+
+/**
+ * Ratio vigente justo antes de un split o cambio de ratio: el ratio nuevo del
+ * cambio anterior del papel o, si no hay, el del catálogo (solo si este es el
+ * último cambio y es nuevo, o el catálogo ya no tiene su ratio). null si no se sabe.
+ */
+export function ratioAntesDe(ctx: ContextoCarga, b: { id?: string; ticker: string; fecha: string }): number | null {
+  const lista = ordenados(ctx.movimientos, ctx.validos).filter((m) => m.ticker === b.ticker && m.operacion === 'Ratio' && m.id !== b.id)
+  const previos = lista.filter((m) => m.fecha <= b.fecha)
+  const previo = previos.at(-1)
+  if (previo?.ratioNuevo) return previo.ratioNuevo
+  if (lista.some((m) => m.fecha > b.fecha)) return null
+  const papel = ctx.catalogo.get(b.ticker)
+  const propio = b.id ? ctx.movimientos.find((m) => m.id === b.id) : undefined
+  if (!papel?.ratio || (propio?.operacion === 'Ratio' && propio.ratioNuevo === papel.ratio)) return null
+  return papel.ratio
 }
 
 // ---------- números y textos ----------
@@ -174,7 +197,7 @@ export function validar(b: Borrador, ctx: ContextoCarga, completo: boolean): { m
   if (!b.fecha) completo && error('fecha', 'Falta la fecha.')
   else if (b.fecha > ctx.hoy) error('fecha', 'La fecha no puede ser futura.')
 
-  const num = (campo: Campo, s: string, falta: string, regla: 'entero' | 'mayor' | 'cero') => {
+  const num = (campo: Campo, s: string, falta: string, regla: 'entero' | 'enteroLibre' | 'mayor' | 'cero') => {
     const x = leerNumeroForm(s)
     if (x === null) {
       if (completo && falta) error(campo, falta)
@@ -182,6 +205,7 @@ export function validar(b: Borrador, ctx: ContextoCarga, completo: boolean): { m
     }
     if (Number.isNaN(x)) error(campo, `No es un número: «${s.trim()}».`)
     else if (regla === 'entero' && (x <= 0 || !Number.isInteger(x))) error(campo, 'Tiene que ser un número entero mayor que cero.')
+    else if (regla === 'enteroLibre' && !Number.isInteger(x)) error(campo, 'Tiene que ser un número entero (positivo, 0 o negativo).')
     else if (regla === 'mayor' && x <= 0) error(campo, 'Tiene que ser mayor que cero.')
     else if (regla === 'cero' && x < 0) error(campo, 'No puede ser negativa.')
     else return x
@@ -192,15 +216,21 @@ export function validar(b: Borrador, ctx: ContextoCarga, completo: boolean): { m
 
   if (b.operacion === 'Dividendo') mov.dividendo = num('dividendo', b.dividendo, 'Falta el monto.', 'mayor')
   else if (b.operacion === 'Ratio') {
-    mov.cantidad = num('cantidad', b.cantidad, 'Faltan los CEDEARs recibidos.', 'entero')
+    // CEDEARs recibidos: positivo (te dieron más), 0 (no cambia la cantidad) o negativo (reverse split).
+    mov.cantidad = num('cantidad', b.cantidad, 'Faltan los CEDEARs recibidos (0 si no cambió la cantidad).', 'enteroLibre')
     mov.ratioNuevo = num('ratioNuevo', b.ratioNuevo, 'Falta el ratio nuevo.', 'mayor')
-    if (tenencia === 0) error('cantidad', `Al ${fechaAR(b.fecha)} no tenés CEDEARs de ${b.ticker}: un cambio de ratio necesita tenencia.`)
-    // Aviso: el ratio nuevo no coincide con los CEDEARs recibidos (ratio × después ÷ antes), si es el último cambio del papel.
-    const posterior = ctx.movimientos.some((m, i) => ctx.validos[i] && m.id !== b.id && m.ticker === b.ticker && m.operacion === 'Ratio' && m.fecha > b.fecha)
-    if (tenencia && mov.cantidad && mov.ratioNuevo && papel?.ratio && !posterior) {
-      const esperado = (papel.ratio * (tenencia + mov.cantidad)) / tenencia
-      if (Math.abs(mov.ratioNuevo - esperado) / esperado > 0.01)
-        aviso('ratioNuevo', `Con ${miles.format(mov.cantidad)} CEDEARs recibidos sobre ${miles.format(tenencia)}, el ratio pasaría de ${numeroForm(papel.ratio)}:1 a ${numeroForm(Math.round(esperado * 100) / 100)}:1. ¿Es correcto?`)
+    if (tenencia === 0) error('cantidad', `Al ${fechaAR(b.fecha)} no tenés CEDEARs de ${b.ticker}: un split o cambio de ratio necesita tenencia.`)
+    else if (tenencia !== null && mov.cantidad !== null && tenencia + mov.cantidad <= 0)
+      error('cantidad', `Al ${fechaAR(b.fecha)} tenés ${miles.format(tenencia)} CEDEARs de ${b.ticker}: un reverse split tiene que dejar al menos 1 (te quedarían ${miles.format(tenencia + mov.cantidad)}).`)
+    // Aviso: el split en EE.UU. que explica el cambio no es «redondo» (n:1 o 1:n).
+    const viejo = papel && b.fecha ? ratioAntesDe(ctx, b) : null
+    if (tenencia && mov.cantidad !== null && tenencia + mov.cantidad > 0 && mov.ratioNuevo && viejo) {
+      const s = splitImplicito(tenencia, tenencia + mov.cantidad, viejo, mov.ratioNuevo)
+      if (!splitRedondo(s))
+        aviso(
+          'ratioNuevo',
+          `Con ${miles.format(tenencia)} → ${miles.format(tenencia + mov.cantidad)} CEDEARs y el ratio de ${numeroForm(viejo)}:1 a ${numeroForm(mov.ratioNuevo)}:1, en EE.UU. sería un ${textoSplit(s).toLowerCase()}. ¿Son correctos los CEDEARs recibidos y el ratio nuevo?`,
+        )
     }
   } else {
     mov.cantidad = num('cantidad', b.cantidad, 'Falta la cantidad.', 'entero')
@@ -284,8 +314,9 @@ export interface CambioRatioCatalogo {
 /**
  * Ratio del catálogo después del cambio: el ratio nuevo del último cambio de
  * ratio del papel. Si se borra el único cambio de ratio, vuelve al ratio
- * anterior (ratio nuevo × CEDEARs antes ÷ CEDEARs después, como en la
- * especificación 5.1), solo si el catálogo todavía tiene el ratio de ese cambio.
+ * anterior (ratio nuevo × CEDEARs antes ÷ CEDEARs después × split de Tiingo
+ * de esa fecha, como en la especificación 5.1), solo si el catálogo todavía
+ * tiene el ratio de ese cambio.
  */
 export function ratioCatalogoTras(ctx: ContextoCarga, cambio: { mov?: MovApp; borrar?: string }): CambioRatioCatalogo[] {
   const d = conCambio(ctx, cambio)
@@ -303,7 +334,9 @@ export function ratioCatalogoTras(ctx: ContextoCarga, cambio: { mov?: MovApp; bo
     if (despues && (despues.id !== antes?.id || despues.ratioNuevo !== antes?.ratioNuevo || despues.fecha !== antes?.fecha)) nuevo = despues.ratioNuevo
     else if (!despues && antes && papel.ratio === antes.ratioNuevo) {
       const antesDelCambio = tenenciaAntes(ctx, antes)
-      if (antesDelCambio) nuevo = redondearRatio((antes.ratioNuevo! * antesDelCambio) / (antesDelCambio + (antes.cantidad ?? 0)))
+      // Con el split de Tiingo de esa fecha (si no se conoce, sin split).
+      const split = ctx.splitEn?.(t, antes.fecha) ?? 1
+      if (antesDelCambio && antesDelCambio + (antes.cantidad ?? 0) > 0) nuevo = redondearRatio(((antes.ratioNuevo! * antesDelCambio) / (antesDelCambio + (antes.cantidad ?? 0))) * split)
     }
     if (nuevo !== null && nuevo !== papel.ratio) r.push({ ticker: t, antes: papel.ratio, despues: nuevo })
   }

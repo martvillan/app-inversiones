@@ -1,5 +1,8 @@
 // Ayudantes comunes de las pruebas de pantallas (datos inventados y fuentes simuladas).
 import { expect, test, type Page } from '@playwright/test'
+import { ARCHIVOS, importarPlanilla, textoArchivo } from '../../src/datos/tablas'
+import { procesarPlanilla } from '../../src/planilla'
+import { leerHojas } from '../../src/xlsx'
 import { P, planillaPrototipo, simularFuentes, type OpcionesHistorial } from './simulacion'
 
 const CAPTURAS = process.env.CAPTURAS // carpeta para guardar capturas (opcional)
@@ -20,10 +23,34 @@ export async function preparar(page: Page, sinPrecio: string[] = [], oh: Opcione
   return { errores, contadores }
 }
 
-export async function cargarPlanilla(page: Page, paises?: Record<string, string>) {
+/** Los archivos de la app (CSV) con los datos de un Excel, como los escribe «Importar desde Excel». */
+export async function archivosDe(xlsx: Uint8Array): Promise<{ name: string; mimeType: string; buffer: Buffer }[]> {
+  const imp = importarPlanilla(procesarPlanilla((await leerHojas(xlsx)).hojas))
+  return ARCHIVOS.map((n) => ({ name: n, mimeType: 'text/csv', buffer: Buffer.from(textoArchivo(n, imp.tablas)) }))
+}
+
+/**
+ * Navegador sin escritura (como Firefox): sin showDirectoryPicker. La app
+ * muestra los archivos de datos que se eligen, solo para mirar.
+ */
+export async function sinEscritura(page: Page) {
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>).showDirectoryPicker
+    delete (Window.prototype as unknown as Record<string, unknown>).showDirectoryPicker
+  })
+}
+
+/** En un navegador sin escritura, elige estos archivos de datos desde la pantalla de inicio. */
+export async function mirarArchivos(page: Page, archivos: { name: string; mimeType: string; buffer: Buffer }[]) {
+  await sinEscritura(page)
   await page.goto('/')
-  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-elegir-inicio')])
-  await selector.setFiles({ name: 'cartera.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(planillaPrototipo(paises)) })
+  const [selector] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-archivos-inicio')])
+  await selector.setFiles(archivos)
+}
+
+/** Los datos del prototipo (o de otro Excel), en un navegador sin escritura. */
+export async function cargarDatos(page: Page, xlsx: Uint8Array = planillaPrototipo()) {
+  await mirarArchivos(page, await archivosDe(xlsx))
   await expect(page.locator('#v-cartera')).toBeVisible()
 }
 

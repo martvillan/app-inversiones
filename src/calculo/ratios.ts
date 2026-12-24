@@ -1,6 +1,8 @@
 // Ratio (CEDEARs por acción) en fechas pasadas (especificación, 5.1).
-// Un cambio de ratio se carga como Compra con Precio 0.
-// ratio anterior = ratio actual × cantidad antes ÷ cantidad después.
+// Un split o cambio de ratio se carga como Compra con Precio 0 (en la app,
+// la operación «Ratio», que puede tener 0 CEDEARs recibidos o un número
+// negativo en un reverse split).
+// ratio anterior (en acciones de hoy) = ratio actual × cantidad antes ÷ cantidad después.
 
 export interface MovRatio {
   fecha: string
@@ -8,10 +10,16 @@ export interface MovRatio {
   cantidad: number | null
   montoARS: number | null
   comisionARS: number | null
+  /** Split o cambio de ratio cargado como tal (operación «Ratio»): puede tener 0 o menos CEDEARs. */
+  ratio?: boolean
 }
 
-/** Compra con Precio 0 (Monto ARS 0); la comisión, si la hay, no cambia eso. */
-export const esCambioDeRatio = (m: MovRatio) => m.operacion === 'Compra' && !m.montoARS && (m.cantidad ?? 0) > 0
+/**
+ * Split o cambio de ratio: una operación «Ratio», o (en la planilla) una
+ * compra con Precio 0 (Monto ARS 0) y cantidad; la comisión, si la hay, no
+ * cambia eso.
+ */
+export const esCambioDeRatio = (m: MovRatio) => m.operacion === 'Compra' && (m.ratio === true || (!m.montoARS && (m.cantidad ?? 0) > 0))
 
 export interface CambioRatio {
   fecha: string
@@ -26,8 +34,9 @@ export function cambiosDeRatio(movs: readonly MovRatio[]): CambioRatio[] {
   for (const m of movs) {
     const n = m.cantidad ?? 0
     if (m.operacion === 'Compra') {
-      if (esCambioDeRatio(m) && q > 0) cambios.push({ fecha: m.fecha, factor: q / (q + n) })
-      q += n
+      // 0 CEDEARs (factor 1): split en EE.UU. con cambio de ratio que no cambia la cantidad.
+      if (esCambioDeRatio(m) && q > 0 && q + n > 0) cambios.push({ fecha: m.fecha, factor: q / (q + n) })
+      q = Math.max(0, q + n)
     } else if (m.operacion === 'Venta') q = Math.max(0, q - n)
   }
   return cambios
@@ -66,6 +75,25 @@ export interface RevisionRatios {
 }
 
 const DIAS_ASOCIAR = 60
+
+/** «Split 25:1» o «Reverse split 1:10». */
+export function textoSplit(f: number): string {
+  const x = (v: number) => Number(v.toFixed(4)).toString().replace('.', ',')
+  return f >= 1 ? `Split ${x(f)}:1` : `Reverse split 1:${x(1 / f)}`
+}
+
+/**
+ * Split en EE.UU. que explica un cambio (el valor de la tenencia no cambia):
+ * CEDEARs después ÷ antes × ratio viejo ÷ ratio nuevo. 1 = sin split.
+ */
+export const splitImplicito = (antes: number, despues: number, ratioViejo: number, ratioNuevo: number) => (despues / antes) * (ratioViejo / ratioNuevo)
+
+/** Un factor de split «redondo» (n:1 o 1:n, con 1% de tolerancia). */
+export function splitRedondo(f: number): boolean {
+  if (!(f > 0)) return false
+  const g = f >= 1 ? f : 1 / f
+  return Math.abs(g - Math.round(g)) / g <= 0.01
+}
 const dias = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000
 
 /**
@@ -81,8 +109,8 @@ export function revisarRatios(movs: readonly MovRatio[], ratioActual: number, sp
   for (const m of movs) {
     const n = m.cantidad ?? 0
     if (m.operacion === 'Compra') {
-      if (esCambioDeRatio(m) && q > 0) eventos.push({ fecha: m.fecha, antes: q, despues: q + n })
-      q += n
+      if (esCambioDeRatio(m) && q > 0 && q + n > 0) eventos.push({ fecha: m.fecha, antes: q, despues: q + n })
+      q = Math.max(0, q + n)
     } else if (m.operacion === 'Venta') q = Math.max(0, q - n)
     tenencia.push([m.fecha, q])
   }
@@ -113,14 +141,19 @@ export function revisarRatios(movs: readonly MovRatio[], ratioActual: number, sp
     const factor = ev.despues / ev.antes
     const ratioViejo = splits === undefined ? null : ratio * (ev.antes / ev.despues) * (split?.factor ?? 1)
     const x = (v: number) => Number(v.toFixed(4)).toString().replace('.', ',')
+    const acreditado = split && split.fecha !== ev.fecha ? `; acreditado ${Math.round(dias(split.fecha, ev.fecha))} días ${split.fecha < ev.fecha ? 'después' : 'antes'}` : ''
     const nota =
       splits === undefined
         ? 'Todavía no se conocen los splits de Tiingo (se están descargando).'
         : !split
-          ? `Cambio de ratio del CEDEAR, sin split en EE.UU.`
-          : Math.abs(split.factor - factor) / factor > 0.01
-            ? `Split ${x(split.factor)}:1 en EE.UU. y los CEDEARs se multiplicaron por ${x(factor)}: también cambió el ratio del CEDEAR.`
-            : `Split ${x(split.factor)}:1 en EE.UU.${split.fecha !== ev.fecha ? `; acreditado ${Math.round(dias(split.fecha, ev.fecha))} días ${split.fecha < ev.fecha ? 'después' : 'antes'}` : ''}.`
+          ? ev.despues === ev.antes
+            ? 'Sin split en EE.UU. y sin CEDEARs recibidos.'
+            : 'Cambio de ratio del CEDEAR, sin split en EE.UU.'
+          : ev.despues === ev.antes
+            ? `${textoSplit(split.factor)} en EE.UU.; BYMA cambió el ratio y no se acreditaron CEDEARs${acreditado}.`
+            : Math.abs(split.factor - factor) / factor > 0.01
+              ? `${textoSplit(split.factor)} en EE.UU. y los CEDEARs se multiplicaron por ${x(factor)}: también cambió el ratio del CEDEAR.`
+              : `${textoSplit(split.factor)} en EE.UU.${acreditado}.`
     cambios.unshift({ ...ev, ratioNuevo: ratio, ratioViejo, split, nota })
     // Hacia atrás, el ratio vigente antes de este cambio.
     ratio = ratioViejo ?? ratio * (ev.antes / ev.despues)

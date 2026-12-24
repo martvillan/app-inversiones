@@ -1,5 +1,6 @@
 // Pestaña Cartera, detalle de un papel y lista de ventas (especificación, 6.1).
 import { resultadoPapel, resultadoSPY, type Posicion } from '../calculo/historia'
+import { dividendosPorAnio } from '../calculo/dividendos'
 import { dividendos12Meses, totalesCartera } from '../calculo/periodos'
 import type { Modelo } from '../modelo'
 import { $, colorDe, h, kv, s, vaciar } from './dom'
@@ -105,10 +106,10 @@ export function detalle(m: Modelo, t: string, entrada?: 'siguiente' | 'anterior'
   const movimientos = [...p.movimientos].reverse().map((mv) => {
     if (mv.operacion === 'Dividendo')
       return h('div', 'mv', h('span', undefined, 'Dividendo', h('small', undefined, fecha(mv.fecha))), h('span', 'r up', `+${usd2(mv.montoUSD)}`))
-    const esRatio = mv.operacion === 'Compra' && !mv.montoARS
-    const titulo = mv.operacion === 'Venta' ? 'Venta' : esRatio ? 'Cambio de ratio' : 'Compra'
+    const esRatio = mv.operacion === 'Compra' && (mv.ratio || !mv.montoARS)
+    const titulo = mv.operacion === 'Venta' ? 'Venta' : esRatio ? 'Split o cambio de ratio' : 'Compra'
     const derecha = esRatio
-      ? h('span', 'r', `+${numero(mv.cantidad, 6)} CEDEARs`, h('small', undefined, mv.comisionARS ? `Comisión ${pesos(mv.comisionARS)}` : 'Sin costo'))
+      ? h('span', 'r', `${mv.cantidad < 0 ? '−' : '+'}${numero(Math.abs(mv.cantidad), 6)} CEDEARs`, h('small', undefined, mv.comisionARS ? `Comisión ${pesos(mv.comisionARS)}` : 'Sin costo'))
       : h('span', 'r', `${mv.operacion === 'Venta' ? '−' : '+'}${numero(mv.cantidad, 6)} CEDEARs`, h('small', undefined, `${pesos(mv.montoARS)} · CCL ${pesos(mv.ccl)}`))
     return h('div', 'mv', h('span', undefined, titulo, h('small', undefined, fecha(mv.fecha))), derecha)
   })
@@ -130,6 +131,7 @@ export function detalle(m: Modelo, t: string, entrada?: 'siguiente' | 'anterior'
       kv('Resultado', r === null ? dinero(null) : `${dinero(r, true)} · ${pct(p.costo ? r / p.costo : null)}`, clase(r)),
       kv('Dividendos cobrados', dinero(p.dividendos)),
       kv('Rendimiento por dividendos', d12 && p.costo ? pct(d12 / p.costo, false) : '—'),
+      ...seccionDividendosPorAnio(m, t),
       h('div', 'sec', 'Contra SPY'),
       kv(c.empresa, dinero(r, true), clase(r)),
       kv('SPY', dinero(sr, true), clase(sr)),
@@ -184,4 +186,21 @@ export function listaVentas(m: Modelo) {
     ),
     kv('Total', dinero(total, true), clase(total), 'main'),
   ])
+}
+
+/** Detalle: «Dividendos por año», los años más recientes arriba (u$s). */
+function seccionDividendosPorAnio(m: Modelo, t: string) {
+  const anios = dividendosPorAnio(m, t)
+  if (!anios.length) return []
+  return [
+    h('div', 'sec', 'Dividendos por año'),
+    h(
+      'div',
+      { id: 'div-anios' },
+      ...anios.map((a) =>
+        h('div', { class: 'kv', 'data-anio': a.anio }, h('span', undefined, a.anio === m.hoy.slice(0, 4) ? `${a.anio} (en curso)` : a.anio), h('b', undefined, usd2(a.usd), h('small', 'sub', ` · ${a.rendimiento === null ? '—' : pct(a.rendimiento, false)}`))),
+      ),
+    ),
+    h('p', 'cap', 'Rendimiento: dividendos del año ÷ costo de la posición al cierre de ese año (en el año en curso, el costo actual).'),
+  ]
 }
