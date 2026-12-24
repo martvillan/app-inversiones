@@ -163,13 +163,23 @@ test('validaciones: venta de más y fecha futura son errores (no guarda); precio
   expect(errores).toEqual([])
 })
 
-test('cambio de ratio: actualiza el catálogo; borrarlo lo deja como estaba', async ({ page }) => {
-  const { errores } = await preparada(page)
+test('cambio de ratio desde la ficha del papel: actualiza el catálogo; borrarlo lo deja como estaba', async ({ page }) => {
+  const { errores, dialogos } = await preparada(page)
   const catAntes = (await leerCarpeta(page))['catalogo.csv'].texto
   const movAntes = await mov(page)
+  // La carga ya no tiene «Ratio»: Compra, Dividendo, Venta.
   await page.click('#btn-cargar')
-  await page.click('#carga-op [data-op="Ratio"]')
-  await elegirPapel(page, 'KO', 'KO')
+  await expect(page.locator('#carga-op button')).toHaveText(['Compra', 'Dividendo', 'Venta'])
+  await page.click('#sheet [data-cerrar]:visible')
+  // Ajustes › Catálogo › KO › Cambio de ratio.
+  await abrirAjustes(page, 'catalogo')
+  await page.fill('#cat-buscar', 'coca')
+  await page.click('#cat-lista [data-papel="KO"]')
+  await expect(page.locator('#papel-ratio')).toHaveValue('5')
+  await page.click('#papel-cambio-ratio')
+  await expect(page.locator('#carga-op')).toHaveCount(0)
+  await expect(page.locator('#carga-ticker')).toHaveValue('KO')
+  await expect(page.locator('#carga-ticker')).toHaveJSProperty('readOnly', true)
   const q = await tenenciaKO(page)
   await expect(page.locator('#carga-ratio')).toHaveValue('5')
   await page.fill('#carga-cantidad', String(q))
@@ -182,15 +192,25 @@ test('cambio de ratio: actualiza el catálogo; borrarlo lo deja como estaba', as
   const c = await leerCarpeta(page)
   expect(c['catalogo.csv'].texto).toContain('\r\nKO;Coca-Cola;Consumo;United Kingdom;10\r\n')
   expect(c['catalogo.csv'].texto.replace(';10\r\n', ';5\r\n')).toBe(catAntes)
-  // La cartera no cambia de valor: más CEDEARs con el ratio nuevo.
-  await abrirAjustes(page, 'movimientos')
-  await page.click('#movs-filtro [data-op="Ratio"]')
-  await page.locator('#movs-lista .mov-fila', { hasText: 'KO' }).first().click()
+  // Vuelve a la ficha, actualizada: ratio nuevo y el cambio en la lista.
+  await expect(page.locator('#papel-ratio')).toHaveValue('10')
+  await expect(page.locator('#papel-info [data-mov]')).toHaveCount(1)
+  await page.locator('#papel-info').scrollIntoViewIfNeeded()
+  await captura(page, '33-ficha', false)
+  // Tocarlo abre su formulario de cambio de ratio, para editar o borrar.
+  await page.click('#papel-info [data-mov]')
+  await expect(page.locator('#hoja-dinamica .sh .nm b')).toHaveText('Editar cambio de ratio')
   await page.click('#carga-borrar')
   await expect(page.locator('#aviso-flotante')).toContainText('Borrado: Cambio de ratio KO')
+  expect(dialogos.at(-1)).toContain('El ratio de KO en el catálogo vuelve de 10:1 a 5:1.')
   const d = await leerCarpeta(page)
   expect(d['catalogo.csv'].texto).toBe(catAntes)
   expect(d['movimientos.csv'].texto).toBe(movAntes)
+  await expect(page.locator('#papel-ratio')).toHaveValue('5')
+  // Los cambios de ratio ya cargados siguen en Ajustes › Movimientos (filtro Ratio).
+  await page.click('#sheet [data-cerrar]:visible')
+  await abrirAjustes(page, 'movimientos')
+  await expect(page.locator('#movs-filtro button')).toHaveText(['Todas', 'Compra', 'Dividendo', 'Venta', 'Ratio'])
   expect(errores).toEqual([])
 })
 

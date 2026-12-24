@@ -151,16 +151,17 @@ Ajustes › Archivos › Importar desde Excel.
 
 Solo con la carpeta de datos (con los archivos de la app). Con la planilla, no hay carga: se edita el Excel, como antes. Diseño: `docs/prototipo-carga.html`.
 
-- **Botón fijo «Cargar»** abajo a la derecha de la pantalla principal (no se ve con una ventana abierta). Abre «Cargar movimiento»: Compra, Venta, Dividendo o Ratio (cambio de ratio).
+- **Botón fijo** abajo a la derecha de la pantalla principal, solo con el ícono «+» (para lectores de pantalla: «Cargar movimiento»); no se ve con una ventana abierta. Abre «Cargar movimiento»: Compra, Dividendo o Venta, en ese orden.
+- **Cambio de ratio:** no está en la carga; se carga desde la ficha del papel en el catálogo (3.7), con su propio formulario (fecha, CEDEARs recibidos y ratio nuevo, con las mismas reglas y avisos). Los ya cargados aparecen en Ajustes › Movimientos (filtro Ratio) y en la ficha del papel; tocarlos abre ese formulario, para editar o borrar.
 - **Campos:**
-  - **Papel:** solo del catálogo (los papeles sin errores). Búsqueda por ticker (empieza con) o empresa (contiene), sin distinguir mayúsculas ni tildes; hasta 8 sugerencias. Si no está: «No está en el catálogo» (agregar papeles llega con el catálogo editable). Debajo: empresa, ratio y tenencia en esa fecha.
+  - **Papel:** solo del catálogo (los papeles sin errores). Búsqueda por ticker (empieza con) o empresa (contiene), sin distinguir mayúsculas ni tildes; hasta 8 sugerencias. Si no está: «No está en el catálogo» con «Agregar X al catálogo», que abre la ficha de un papel nuevo con ese ticker; al guardarla vuelve a la carga con el papel elegido. Debajo: empresa, ratio y tenencia en esa fecha.
   - **Fecha:** hoy por defecto; no puede ser futura.
   - **Compra y Venta:** cantidad (CEDEARs, entero), precio por CEDEAR en pesos, CCL y comisión en pesos.
     - CCL precargado: el de esa fecha (hoy, el de DolarApi; antes, el histórico de ArgentinaDatos o el interpolado, como en los cálculos). Editable; al escribirlo deja de seguir a la fecha.
     - Comisión: precio × cantidad × el % de Ajustes › Carga, al centavo. Editable; al escribirla deja de calcularse. Se guarda el monto. Vacía = 0.
     - Totales: monto, total con comisión (compra) o neto de comisión (venta) y en dólares.
   - **Dividendo:** el monto cobrado en dólares.
-  - **Ratio:** CEDEARs recibidos (entero) y ratio nuevo (se propone el del catálogo). Totales: CEDEARs antes → después y ratio viejo → nuevo.
+  - **Cambio de ratio:** CEDEARs recibidos (entero) y ratio nuevo (se propone el del catálogo). Totales: CEDEARs antes → después y ratio viejo → nuevo.
   - Los números se escriben con coma o punto decimal; «1.234» con punto es mil doscientos treinta y cuatro.
 - **Validaciones** (al escribir; lo que falta, al tocar Guardar):
   - **Errores** (no se guarda): papel fuera del catálogo, fecha futura, números inválidos, cantidad no entera, precio o CCL no mayores que cero, comisión negativa; una venta que supera la tenencia a esa fecha («Al dd/mm/aaaa tenés N CEDEARs de X: no podés vender más»); un cambio que deja una venta posterior sin tenencia (por ejemplo, bajar o mover una compra); un Ratio sin tenencia en esa fecha. Una venta de más que ya venía en los datos no bloquea otros cambios.
@@ -171,6 +172,24 @@ Solo con la carpeta de datos (con los archivos de la app). Con la planilla, no h
   - **Ratio y catálogo:** si es el último cambio de ratio del papel, el ratio del catálogo pasa a ser el ratio nuevo, en el mismo guardado. Si se borra (o se cambia) el último, el catálogo toma el del cambio anterior; si no queda ninguno, vuelve al ratio anterior (ratio nuevo × CEDEARs antes ÷ CEDEARs después, como en 5.1), solo si el catálogo todavía tenía el de ese cambio.
 - **Ajustes › Datos › Movimientos** (con carpeta): búsqueda por papel (ticker o empresa), filtro por operación, cantidad de movimientos; lista de los más nuevos a los más viejos (en el mismo día, el último del archivo primero), de a 100 («Mostrar más»). Cada fila: papel, operación, fecha y, a la derecha, CEDEARs y monto con CCL, el dividendo o el ratio nuevo; las filas con errores, marcadas en rojo con el error. Tocar una abre «Editar movimiento» (con «Borrar», que pide confirmación y no se permite si deja una venta sin tenencia). «Cargar movimiento» al final. Sin carpeta, el control de movimientos de la planilla.
 - **Ajustes › Carga › Comisión:** el % para compras y ventas nuevas (0 a 20; inicial 0,8), en `ajustes.csv`, con el guardado seguro. Cambiarlo no toca los movimientos ya cargados.
+- **Teclado del teléfono:** al escribir en un campo con sugerencias (papel, sector, país), la ventana sube y ocupa la parte visible de la pantalla, desde arriba, con el campo arriba de todo, para que la lista de sugerencias se vea entera sobre el teclado. La página declara `interactive-widget=resizes-content` y, además, la ventana sigue el alto visible (`visualViewport`).
+
+### 3.7 Catálogo, sectores y relleno
+
+Solo con la carpeta de datos, con el guardado seguro (3.4): si el archivo cambió en la carpeta no se guarda, se hace una copia en `respaldo/`, se relee y se verifica que quedó con las filas escritas; un aviso lo dice («… Verificado.»). Las filas que no cambian se escriben como se leyeron. Sin carpeta, Catálogo y Relleno muestran lo de la planilla, como antes.
+
+- **Ajustes › Datos › Catálogo:** búsqueda (ticker, empresa, sector o país; sin distinguir mayúsculas ni tildes), cantidad de papeles y lista A-Z: ticker, empresa · sector · país, ratio y, si tiene movimientos, los CEDEARs de hoy; las filas con errores, en rojo. Tocar una abre su ficha. Al final, «Agregar papel» y «Pegar varios».
+- **Ficha del papel:** ticker, empresa, sector, país y ratio (`10` o `10:1`, mayor que 0).
+  - **Ticker:** letras, números, punto o guion (hasta 12), en mayúsculas; no puede repetirse. Con movimientos (cualquier fila de `movimientos.csv`), no se cambia.
+  - **Sector:** lista con la cantidad de papeles de cada uno y «Agregar «X»» si lo escrito no existe. Mayúsculas y tildes no cuentan como diferencia: «tecnologia» se guarda como el sector existente («Tecnología»). Uno nuevo es aviso.
+  - **País:** la lista completa (`src/paises.ts`), con búsqueda en inglés, en español y abreviaturas (USA, EE.UU., UK…); sin búsqueda, los ya usados en el catálogo arriba. Se guarda en inglés. Uno que no se reconoce es error.
+  - **Borrar del catálogo:** con confirmación, solo papeles sin movimientos.
+  - **Ratio:** en un papel con cambios de ratio, editarlo acá avisa que para un cambio nuevo se usa «Cambio de ratio»; acá solo se corrige el del catálogo.
+  - **Cambio de ratio:** fecha, CEDEARs recibidos y ratio nuevo, con el resumen antes → después. Guarda el movimiento y actualiza el ratio del catálogo en el mismo guardado, con las reglas y avisos de 3.6. Hace falta tener CEDEARs del papel. Debajo, los cambios de ratio ya cargados del papel. Después de guardar, la ficha se actualiza.
+  - Un papel nuevo va al final de `catalogo.csv`; uno editado queda en su lugar.
+- **Pegar varios:** un papel por línea (Ticker, Empresa, Sector, País, Ratio), separados por tabulación (copiado de Excel o de Hojas de cálculo), «;» o comas; un encabezado «Ticker…» se ignora. Vista previa por fila: error (faltan columnas, ticker no válido, ya en el catálogo o repetido en lo pegado, país no reconocido, ratio no válido) o aviso (sector nuevo). Se agregan solo las filas sin error, al final, con el país en inglés y el sector con la escritura existente.
+- **Ajustes › Datos › Sectores:** cada sector con la cantidad de papeles. Tocar uno permite renombrarlo; con el nombre de otro sector (mayúsculas y tildes no cuentan) se unen en ese. Pide confirmación, guarda una copia de `catalogo.csv` en `respaldo/` y cambia todos sus papeles en un solo guardado.
+- **Ajustes › Datos › Relleno:** los tickers de `relleno.csv` (o, si no está o está vacío, la lista fija: el primer cambio crea `relleno.csv` con esa lista y el cambio), cada uno con «×» para quitarlo (con confirmación); los que son papeles de la cartera, con borde punteado (no se usan como relleno). «Agregar uno o pegar varios»: tickers separados por espacios, comas, «;» o líneas; vista previa con error (ticker no válido) o aviso (ya está, o es un papel de la cartera).
 
 ## 4. Fuentes de datos
 
@@ -206,7 +225,7 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
 - **Relleno**, para que las fuentes no puedan deducir la cartera; no se muestra en Cartera, Análisis ni Dividendos:
   - sale de la hoja «Relleno» de la planilla (sección 3.3) o, si no existe o está vacía, de una lista fija de 50 acciones y ETF populares de EE.UU.;
   - los tickers de relleno que coinciden con papeles de Movimientos (y SPY) no cuentan como relleno;
-  - Ajustes › Relleno muestra cuántos se usaron, de dónde salieron (hoja «Relleno» o lista fija) y la lista de esos tickers, de la A a la Z.
+  - Ajustes › Relleno muestra, con la planilla, cuántos se usaron, de dónde salieron (hoja «Relleno» o lista fija) y la lista de esos tickers, de la A a la Z; con la carpeta, la lista editable (3.7).
   - Con menos papeles en el Catálogo consultado, la cobertura depende del relleno: conviene que tenga bastantes tickers.
 - **Límite de Finnhub (60 consultas por minuto):** los precios se piden de a 40. Los tickers que Finnhub no responde por el límite usan data912 mientras tanto y se vuelven a pedir una vez, un minuto después, también en orden aleatorio.
 - **CCL de fechas pasadas (ArgentinaDatos):** se pide como máximo una vez por día, cuando faltan fechas. Solo se piden fechas: nada de la cartera.
@@ -277,7 +296,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - **Ajustes** (engranaje arriba a la derecha; diseño en `docs/prototipo-carga.html`): una ventana con niveles.
   - Encabezado de cada nivel: «‹» para volver (no en el primero), título y ✕ para cerrar todo. «Atrás» de Android vuelve un nivel; desde el primero, cierra. Cada nivel es una entrada del historial del navegador. Al volver, el nivel anterior queda a la altura en que estaba.
   - Primer nivel, por grupos, con un resumen en cada fila:
-    - **Datos:** Movimientos (con carpeta: lista para buscar, cargar, editar y borrar, 3.6; sin carpeta: control de movimientos de la planilla), Catálogo (los papeles de la hoja Catálogo, A-Z, con empresa, sector, país y ratio; los que tienen error, en rojo) y Relleno;
+    - **Datos:** Movimientos (con carpeta: lista para buscar, cargar, editar y borrar, 3.6; sin carpeta: control de movimientos de la planilla), Catálogo (con carpeta: buscar, agregar, editar, borrar y pegar varios, 3.7; sin carpeta, los papeles de la hoja Catálogo, A-Z, con empresa, sector, país y ratio; los que tienen error, en rojo), Sectores (con carpeta, 3.7) y Relleno (con carpeta, editable, 3.7);
     - **Carga:** Comisión % (3.6);
     - **Archivos:** Carpeta de datos (carpeta, permiso, cada archivo con filas, fecha y problemas, elegir otra o volver a leer, errores y avisos de los archivos), Respaldo (solo con carpeta), Importar desde Excel y Planilla (solo sin carpeta: archivo leído, elegir o volver a leer, errores y avisos de la planilla);
     - **Apariencia:** Tema;
