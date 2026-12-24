@@ -21,7 +21,7 @@ import { aplicarTema } from './ui/tema'
 import { fecha as fechaAR, fechaHora, hora, hoyISO, numero, pesos, usarCCL } from './ui/formato'
 import { cantidad } from './formato'
 import { redibujar } from './ui/graficos'
-import { abrir, hojaAbierta, iniciarHoja } from './ui/hoja'
+import { abrir, hojaAbierta, iniciarHoja, ir, paginaAbierta } from './ui/hoja'
 
 // ---------- estado ----------
 
@@ -62,8 +62,8 @@ function pintar() {
   document.querySelectorAll<HTMLButtonElement>('#moneda button').forEach((b) => b.classList.toggle('on', b.dataset.moneda === prefs.moneda))
   document.querySelectorAll<HTMLButtonElement>('#pestanas button').forEach((b) => b.classList.toggle('on', b.dataset.pestana === prefs.pestana))
   document.querySelectorAll<HTMLInputElement>('.con-div').forEach((c) => (c.checked = prefs.conDiv))
-  pintarFranjas()
   pintarHojaArchivo()
+  pintarFranjas()
 
   $('inicio').hidden = !!modelo
   if (!modelo) {
@@ -88,10 +88,22 @@ function pintarFranjas() {
   const texto = errorLectura ? 'No se pudo leer la planilla.' : n ? `La planilla tiene ${n} ${n === 1 ? 'error' : 'errores'}.` : ''
   $('franja-errores').hidden = !texto
   $('franja-errores-texto').textContent = texto
-  const punto = $('punto-archivo')
-  punto.hidden = !texto && !pidePermiso && !resultadoPrecios?.errores.length && !erroresHistorial.length && !modelo?.advertencias.length
+  // Punto en el engranaje y en la fila de Ajustes que lleva al aviso.
+  const planilla = !!texto || pidePermiso || !!modelo?.advertencias.length
+  const precios = !!resultadoPrecios?.errores.length
+  const hist = !!erroresHistorial.length
+  const punto = $('punto-ajustes')
+  punto.hidden = !planilla && !precios && !hist && !avisosRatios
   punto.classList.toggle('alerta', !!texto)
+  $('punto-planilla').hidden = !planilla
+  $('punto-planilla').classList.toggle('alerta', !!texto)
+  $('punto-precios').hidden = !precios
+  $('punto-historial').hidden = !hist
+  $('punto-ratios').hidden = !avisosRatios
 }
+
+/** Hay avisos en Cambios de ratio (se calcula al pintar Ajustes). */
+let avisosRatios = false
 
 // ---------- ventana del archivo ----------
 
@@ -153,7 +165,9 @@ function pintarCambiosRatio() {
     for (const s of r.splitsSinCambio)
       avisos.push(h('div', 'error', `${t}: split ${textoSplit(s.factor)} en EE.UU. el ${fechaAR(s.fecha)} sin compra a cero: ¿falta cargar los CEDEARs recibidos?`))
   }
-  $('ratios').hidden = !filas.length && !avisos.length
+  $('ratios-vacio').hidden = !!filas.length || !!avisos.length
+  avisosRatios = !!avisos.length
+  $('fila-ratios').textContent = filas.length ? `${filas.length} ${filas.length === 1 ? 'cambio' : 'cambios'}` : 'Ninguno'
   vaciar(
     $('tabla-ratios'),
     h('tr', undefined, ...['Ticker', 'Compra a cero', 'CEDEARs', 'Ratio viejo (calc.)', 'Ratio nuevo', 'Split (Tiingo)', 'Nota'].map((x) => h('th', undefined, x))),
@@ -161,6 +175,33 @@ function pintarCambiosRatio() {
   )
   $('tabla-ratios').hidden = !filas.length
   vaciar($('ratios-avisos'), ...avisos)
+}
+
+/** Ajustes › Catálogo: los papeles de la hoja Catálogo, como se leyeron. */
+function pintarCatalogo() {
+  const cat = (lectura?.datos.catalogo ?? []).filter((c) => c.ticker)
+  const conError = cat.filter((c) => c.conError).length
+  $('fila-catalogo').textContent = lectura ? `${cantidad(cat.length)} papeles${conError ? `, ${conError} con error` : ''}` : 'Sin datos'
+  $('catalogo-info').textContent = lectura ? `${cantidad(cat.length)} papeles${conError ? ` (${conError} con error: ver Planilla)` : ''}.` : 'Sin datos.'
+  // Solo se arma la tabla con la página abierta (puede tener cientos de filas).
+  if (paginaAbierta() !== 'catalogo') return vaciar($('tabla-catalogo'))
+  vaciar(
+    $('tabla-catalogo'),
+    h('tr', undefined, ...['Ticker', 'Empresa', 'Sector', 'País', 'Ratio'].map((x) => h('th', undefined, x))),
+    ...[...cat]
+      .sort((a, b) => a.ticker!.localeCompare(b.ticker!))
+      .map((c) =>
+        h(
+          'tr',
+          c.conError ? 'descartada' : undefined,
+          h('td', undefined, c.ticker),
+          h('td', undefined, c.empresa || '—'),
+          h('td', undefined, c.sector || '—'),
+          h('td', undefined, c.pais || '—'),
+          h('td', undefined, c.ratio === null ? '—' : cantidad(c.ratio)),
+        ),
+      ),
+  )
 }
 
 function pintarHojaArchivo() {
@@ -174,11 +215,19 @@ function pintarHojaArchivo() {
     )
     if (!lecturaEsDeAhora) info.append(h('div', 'aviso', 'Mostrando la copia guardada de la última lectura.'))
   } else info.textContent = 'Todavía no se leyó ningún archivo.'
+  $('fila-planilla').textContent = errorLectura
+    ? 'No se pudo leer'
+    : pidePermiso
+      ? 'Hay que permitir el acceso'
+      : lectura
+        ? `${lectura.nombreArchivo} · ${fechaHora(lectura.leidoEn)}`
+        : 'Sin archivo'
   $('btn-releer').hidden = !handle || !archivo.soportaAPI()
   $('btn-permitir-hoja').hidden = !pidePermiso
   $('btn-elegir').textContent = handle || (!archivo.soportaAPI() && lectura) ? 'Elegir otro archivo' : 'Elegir archivo'
 
   const errores = lectura?.datos.errores ?? []
+  if (errores.length && !errorLectura) $('fila-planilla').textContent = `${errores.length} ${errores.length === 1 ? 'error' : 'errores'} · ${$('fila-planilla').textContent}`
   $('errores').hidden = !errores.length
   vaciar(
     $('tabla-errores'),
@@ -189,7 +238,8 @@ function pintarHojaArchivo() {
   const control = lectura ? controlMovimientos(lectura.datos) : []
   $('control').hidden = !control.length
   const cuenta = (e: string) => control.filter((c) => c.estado === e).length
-  $('control-resumen').textContent = `(${cuenta('usada')} usadas, ${cuenta('descartada')} descartadas)`
+  $('control-resumen').textContent = control.length ? `${cuenta('usada')} usadas, ${cuenta('descartada')} descartadas.` : 'Sin movimientos leídos.'
+  $('fila-movimientos').textContent = control.length ? `${cantidad(cuenta('usada'))} usados${cuenta('descartada') ? `, ${cuenta('descartada')} descartados` : ''}` : 'Sin datos'
   vaciar(
     $('tabla-control'),
     h('tr', undefined, h('th', undefined, 'Fila'), h('th', undefined, 'Ticker'), h('th', undefined, 'Cantidad'), h('th', undefined, 'Estado'), h('th', undefined, 'Motivo')),
@@ -210,6 +260,8 @@ function pintarHojaArchivo() {
     ? `Papeles de relleno usados: ${r.tickers.length} (${r.origen === 'hoja' ? 'de la hoja «Relleno»' : 'lista fija; la planilla no tiene hoja «Relleno»'}).`
     : ''
   $('relleno-lista').textContent = lectura && r.tickers.length ? [...r.tickers].sort().join(', ') : ''
+  $('fila-relleno').textContent = lectura ? `${r.tickers.length} papeles` : 'Sin datos'
+  pintarCatalogo()
 
   pintarCambiosRatio()
 
@@ -239,6 +291,11 @@ function pintarHojaArchivo() {
     const sin = cat.filter((t) => !datosPrecios!.porTicker[t])
     if (sin.length) pi.append(h('div', 'error', `Sin precio: ${sin.join(', ')}`))
   }
+  $('fila-precios').textContent = actualizandoPrecios
+    ? 'Actualizando…'
+    : datosPrecios?.actualizadoEn
+      ? `${fechaHora(datosPrecios.actualizadoEn)}${resultadoPrecios?.errores.length ? ' · con errores' : ''}`
+      : 'Todavía no hay precios'
   const pe = $('precios-errores')
   vaciar(pe)
   if (resultadoPrecios?.errores.length) pe.append(h('ul', 'errores', ...resultadoPrecios.errores.map((e) => h('li', undefined, e))))
@@ -247,6 +304,7 @@ function pintarHojaArchivo() {
   const he = $('historial-estado')
   vaciar(he)
   const movs = lectura ? movimientosValidos(lectura.datos) : []
+  $('fila-historial').textContent = 'Sin datos'
   if (!movs.length || !tiingo) he.textContent = 'Sin datos'
   else {
     const primera = movs[0].fecha // ordenados por fecha: la más vieja
@@ -256,6 +314,7 @@ function pintarHojaArchivo() {
     const conCierres = (t: string) => (historial.get(t)?.cierres.length ?? 0) > 0
     const completos = propios.filter((t) => cubre(t) && conCierres(t)).length
     he.append(h('div', undefined, `Cierres hasta ${fechaAR(hasta)}: ${completos} de ${propios.length} papeles.`))
+    $('fila-historial').textContent = `${completos} de ${propios.length} papeles${tiingo.cola.length ? ' · con pendientes' : ''}`
     if (tiingo.cola.length) {
       const prox = proximoLugar(tiingo, Date.now())
       const enCola = new Set(propios)
@@ -342,7 +401,7 @@ async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>
         ? ` El archivo tiene ${cantidad(nueva.restosAlFinal)} bytes de más al final: restos de una versión anterior que la app de edición no borró al guardar. Se leyó la versión nueva.`
         : ' read-excel-file no pudo descomprimirlo: copiá el diagnóstico y pasalo para corregir la causa.'
       mensajeArchivo(`Leído correctamente con el lector de respaldo (${resumen}).${restos}`, 'aviso')
-      mostrarDiagnostico(nueva.diagnosticoRespaldo, false)
+      mostrarDiagnostico(nueva.diagnosticoRespaldo)
     } else {
       ocultarDiagnostico()
       mensajeArchivo(`Leído correctamente (${resumen}).`, 'ok')
@@ -353,25 +412,29 @@ async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>
     const detalleError = e instanceof archivo.ErrorLectura ? e.message : textoError(e)
     errorLectura = `No se pudo leer "${nombre}": ${detalleError}.`
     mensajeArchivo(`${errorLectura} Se muestran los últimos datos leídos.`, 'error')
-    if (e instanceof archivo.ErrorLectura) mostrarDiagnostico(e.diagnostico, true)
+    if (e instanceof archivo.ErrorLectura) mostrarDiagnostico(e.diagnostico)
   } finally {
     leyendo = false
     pintar()
   }
 }
 
-/** Plegado por defecto; se abre solo cuando la lectura falló. */
-function mostrarDiagnostico(texto: string, abierto: boolean) {
+/** Ajustes › Diagnóstico, con un enlace desde Planilla. */
+function mostrarDiagnostico(texto: string) {
   $('diagnostico-texto').textContent = texto
   $('diagnostico-copiado').textContent = ''
-  const d = $<HTMLDetailsElement>('diagnostico')
-  d.open = abierto
-  d.hidden = false
+  $('diagnostico').hidden = false
+  $('diagnostico-vacio').hidden = true
+  $('btn-ver-diagnostico').hidden = false
+  $('fila-diagnostico').textContent = 'De la última lectura'
 }
 
 function ocultarDiagnostico() {
   $('diagnostico').hidden = true
   $('diagnostico-texto').textContent = ''
+  $('diagnostico-vacio').hidden = false
+  $('btn-ver-diagnostico').hidden = true
+  $('fila-diagnostico').textContent = 'Sin diagnóstico'
 }
 
 async function copiarDiagnostico() {
@@ -488,12 +551,18 @@ async function avanzar() {
 async function iniciar() {
   cargarPrefs()
   aplicarTema(prefs.tema)
-  iniciarHoja()
+  iniciarHoja((pagina) => {
+    ir(pagina, { pagina })
+    pintarHojaArchivo()
+  })
+  ocultarDiagnostico()
   registrarServiceWorker($('aviso-version'), $<HTMLButtonElement>('btn-actualizar-version'))
   const pie = $('pie-app')
   pie.textContent = `Compilada ${fechaHora(Date.parse(__FECHA_COMPILACION__))}. Las hojas se reconocen por sus títulos (en las primeras 10 filas). La app solo lee el archivo, nunca lo modifica.`
   versionServiceWorker().then((v) => {
-    if (v) pie.textContent += ` Versión ${v}.`
+    if (!v) return
+    pie.textContent += ` Versión ${v}.`
+    $('version-app').textContent = v
   })
 
   const conAPI = archivo.soportaAPI()
@@ -526,9 +595,11 @@ async function iniciar() {
   $('btn-releer').addEventListener('click', () => intentarLeer('boton'))
   $('btn-precios').addEventListener('click', () => actualizarPrecios())
   $('btn-copiar-diagnostico').addEventListener('click', () => copiarDiagnostico())
-  $('btn-archivo').addEventListener('click', () => abrir('archivo', 'archivo'))
+  $('btn-ajustes').addEventListener('click', () => abrir('ajustes', { pagina: 'ajustes' }))
+  // «Ver» en la franja de errores: Ajustes › Planilla («‹» vuelve a Ajustes).
   $('btn-ver-errores').addEventListener('click', () => {
-    abrir('archivo', 'archivo')
+    abrir('ajustes', { pagina: 'ajustes' })
+    ir('planilla', { pagina: 'planilla' })
     requestAnimationFrame(() => ($('errores').hidden ? $('archivo-mensaje') : $('errores')).scrollIntoView({ block: 'start' }))
   })
 

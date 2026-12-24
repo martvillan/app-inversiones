@@ -8,7 +8,7 @@ visual y de cálculo: `docs/prototipo.html` (datos inventados).
 - La app **nunca escribe** en el archivo: lo abre con `showOpenFilePicker` y pide
   permiso solo de lectura. En navegadores sin esa función (Firefox, etc.) usa un
   `<input type="file">` y el archivo hay que elegirlo en cada lectura.
-- Si una lectura falla, la ventana del archivo muestra un diagnóstico copiable, sin
+- Si una lectura falla, Ajustes › Diagnóstico muestra un diagnóstico copiable, sin
   nada del contenido.
 - Todo queda en IndexedDB **de este navegador**: la planilla leída, el acceso al
   archivo, los precios, el historial de cierres y el CCL de fechas pasadas.

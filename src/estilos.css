@@ -145,8 +145,24 @@ tr:last-child td{border-bottom:none}
 .sec+.kv{border-top:none}
 .lista-ventas{margin-top:8px}
 
-/* Ventana del archivo */
-#hoja-archivo p,#hoja-archivo>div>div{font-size:.9rem;margin:4px 0}
+/* Ajustes (docs/prototipo-carga.html): grupos de filas y páginas por nivel */
+#hoja-ajustes [data-pag]>p,#hoja-ajustes [data-pag]>div>div,#hoja-ajustes [data-pag]>div>p{font-size:.9rem;margin:4px 0}
+.x.atras{font-size:1.6rem;line-height:1;margin-left:-10px}
+.grp{background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 14px;text-align:left;border-top:1px solid var(--border)}
+.row:first-child{border-top:none}
+button.row:active{background:var(--slot)}
+.row .t{flex:1}
+.row .t b{display:block;font-weight:600;font-size:.96rem}
+.row .t small{display:block;color:var(--sub);font-size:.8rem;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .t small:empty{display:none}
+.row .v{color:var(--sub);font-size:.9rem;white-space:nowrap}
+.row .gt{color:var(--sub);font-size:1.3rem;line-height:1}
+.row .punto{width:9px;height:9px;border-radius:50%;background:var(--warn);flex-shrink:0}
+.row .punto.alerta{background:var(--del)}
+.row .seg{width:180px}
+#pie-app{margin-top:10px}
+.enlace{color:var(--accent);font-weight:600;min-height:44px}
 .botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .ajuste{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .boton{min-height:44px;padding:0 16px;border-radius:10px;background:var(--accent);color:#fff;font-weight:700}

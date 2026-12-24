@@ -28,6 +28,37 @@ async function cargarPlanilla(page: Page, paises?: Record<string, string>) {
   await expect(page.locator('#v-cartera')).toBeVisible()
 }
 
+/**
+ * Espera a que la app haya GUARDADO el envío de `n` pedidos a Tiingo (no solo
+ * que los haya mandado): el estado se guarda después de guardar las
+ * respuestas de cada lote. Recargar antes corta el último lote a medio
+ * guardar, y esos papeles se vuelven a pedir en la vuelta siguiente.
+ */
+const esperarEnvioGuardado = (page: Page, n: number) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number>((ok) => {
+            const r = indexedDB.open('app-inversiones')
+            r.onsuccess = () => {
+              const g = r.result.transaction('kv', 'readonly').objectStore('kv').get('tiingo')
+              g.onsuccess = () => {
+                r.result.close()
+                ok(g.result?.ultimoEnvio?.pedidos ?? 0)
+              }
+            }
+          }),
+      ),
+    )
+    .toBe(n)
+
+/** Abre Ajustes (engranaje) y, si se pide, una de sus páginas. */
+async function abrirAjustes(page: Page, pagina?: string) {
+  await page.click('#btn-ajustes')
+  if (pagina) await page.click(`#hoja-ajustes [data-pag="ajustes"] [data-ir="${pagina}"]`)
+}
+
 const captura = async (page: Page, nombre: string, completa = true) => {
   if (CAPTURAS) await page.screenshot({ path: `${CAPTURAS}/${test.info().project.name}-${nombre}.png`, fullPage: completa })
 }
@@ -151,7 +182,8 @@ test('historial: la primera descarga se corta en 45 y sigue una hora después', 
   const { contadores } = await preparar(page)
   await cargarPlanilla(page)
   await expect.poll(() => contadores.historial.length).toBe(45)
-  await page.click('#btn-archivo')
+  await esperarEnvioGuardado(page, 45)
+  await abrirAjustes(page, 'historial')
   await expect(page.locator('#historial-estado')).toContainText('Pendientes')
   await page.waitForTimeout(400)
   await captura(page, '8-archivo', false)
@@ -161,7 +193,7 @@ test('historial: la primera descarga se corta en 45 y sigue una hora después', 
   await page.reload()
   await expect.poll(() => contadores.historial.length).toBeGreaterThan(45)
   await expect.poll(() => new Set(contadores.historial).size).toBe(contadores.historial.length)
-  await page.click('#btn-archivo')
+  await abrirAjustes(page, 'historial')
   await expect(page.locator('#historial-estado')).not.toContainText('Pendientes')
   await page.click('#sheet [data-cerrar]:visible')
   await page.click('#pestanas [data-pestana="analisis"]')
@@ -181,6 +213,82 @@ test('errores en la planilla: franja con acceso a la ventana', async ({ page }) 
   await expect(page.locator('#tabla-errores tr').nth(1)).toBeVisible()
   await page.waitForTimeout(400)
   await captura(page, '10-errores')
+  // Punto en el engranaje y en la fila Planilla; «‹» vuelve a Ajustes.
+  await expect(page.locator('#punto-ajustes')).toBeVisible()
+  await page.click('[data-pag="planilla"] [data-atras]')
+  await expect(page.locator('[data-pag="ajustes"]')).toBeVisible()
+  await expect(page.locator('#punto-planilla')).toBeVisible()
+  await expect(page.locator('#fila-planilla')).toContainText(/^\d+ errores · /)
+})
+
+test('Ajustes: niveles con «‹», ✕ y «Atrás» de Android; cada página muestra lo suyo', async ({ page }) => {
+  const { errores } = await preparar(page)
+  await cargarPlanilla(page)
+  const visible = (pag: string) => expect(page.locator(`[data-pag="${pag}"]`)).toBeVisible()
+  const cerrada = () => expect(page.locator('.ov.show')).toHaveCount(0)
+
+  // Primer nivel: grupos y resumen de cada fila.
+  await abrirAjustes(page)
+  await visible('ajustes')
+  await expect(page.locator('[data-pag="ajustes"] .sec')).toHaveText(['Datos', 'Archivos', 'Apariencia', 'Fuentes', 'App'])
+  await expect(page.locator('[data-pag="ajustes"] [data-atras]')).toBeHidden()
+  await expect(page.locator('#fila-movimientos')).toHaveText(`${P.MOV.length} usados`)
+  await expect(page.locator('#fila-catalogo')).toHaveText(/^\d+ papeles$/)
+  await expect(page.locator('#fila-planilla')).toContainText('.xlsx · ')
+  await expect(page.locator('#fila-diagnostico')).toHaveText('Sin diagnóstico')
+  await page.waitForTimeout(300)
+  await captura(page, '12-ajustes', false)
+
+  // Catálogo: tabla A-Z con los datos de la hoja Catálogo.
+  await page.click('[data-ir="catalogo"]')
+  await visible('catalogo')
+  await expect(page.locator('[data-pag="ajustes"]')).toBeHidden()
+  const filas = page.locator('#tabla-catalogo tr')
+  await expect(filas.first()).toHaveText('TickerEmpresaSectorPaísRatio')
+  const tickers = await page.locator('#tabla-catalogo tr td:first-child').allInnerTexts()
+  expect(tickers.length).toBe(Object.keys(P.CAT).length + FUERA_DE_MOVIMIENTOS.length)
+  expect(tickers).toEqual([...tickers].sort((a, b) => a.localeCompare(b)))
+
+  // «Atrás» de Android: vuelve un nivel; desde el primero, cierra.
+  await page.goBack()
+  await visible('ajustes')
+  await page.goBack() // enseguida, sin esperar la animación: no se vuelve a abrir
+  await cerrada()
+  await page.waitForTimeout(300)
+  await cerrada()
+
+  // ✕ desde el segundo nivel cierra todo y saca sus dos entradas del historial.
+  const entrada = () => page.evaluate(() => JSON.stringify(history.state))
+  const antes = await entrada()
+  await abrirAjustes(page, 'historial')
+  await visible('historial')
+  await page.click('[data-pag="historial"] [data-cerrar]')
+  await cerrada()
+  await expect.poll(entrada).toBe(antes)
+  await expect(page.locator('#v-cartera')).toBeVisible()
+
+  // «‹» vuelve y conserva la altura del primer nivel.
+  await abrirAjustes(page)
+  await page.locator('[data-pag="ajustes"] [data-ir="diagnostico"]').scrollIntoViewIfNeeded()
+  const alto = await page.locator('#sheet').evaluate((s) => s.scrollTop)
+  expect(alto).toBeGreaterThan(0)
+  await page.click('[data-pag="ajustes"] [data-ir="diagnostico"]')
+  await visible('diagnostico')
+  await expect(page.locator('#diagnostico-vacio')).toBeVisible()
+  expect(await page.locator('#sheet').evaluate((s) => s.scrollTop)).toBe(0)
+  await page.click('[data-pag="diagnostico"] [data-atras]')
+  await visible('ajustes')
+  expect(await page.locator('#sheet').evaluate((s) => s.scrollTop)).toBe(alto)
+  await page.keyboard.press('Escape')
+  await cerrada()
+
+  // El detalle de un papel sigue cerrándose con un solo «Atrás».
+  await page.locator('#lista-papeles .card').first().click()
+  await expect(page.locator('#hoja-dinamica .sh')).toBeVisible()
+  await expect(page.locator('#hoja-dinamica [data-atras]')).toHaveCount(0)
+  await page.goBack()
+  await cerrada()
+  expect(errores).toEqual([])
 })
 
 test('tema OLED: fondo negro, tarjetas visibles, barra de estado y se mantiene al reabrir', async ({ page }) => {
@@ -191,7 +299,7 @@ test('tema OLED: fondo negro, tarjetas visibles, barra de estado y se mantiene a
   expect(await fondo()).toBe('rgb(22, 22, 26)')
   expect(await barra()).toBe('#16161a')
 
-  await page.click('#btn-archivo')
+  await abrirAjustes(page)
   await expect(page.locator('#tema button.on')).toHaveText('Oscuro')
   await page.click('#tema [data-tema="oled"]')
   await expect(page.locator('#tema button.on')).toHaveText('OLED')
@@ -218,7 +326,7 @@ test('tema OLED: fondo negro, tarjetas visibles, barra de estado y se mantiene a
   expect(await page.evaluate(() => document.documentElement.dataset.tema)).toBe('oled')
   expect(await barra()).toBe('#000000')
   expect(await fondo()).toBe('rgb(0, 0, 0)')
-  await page.click('#btn-archivo')
+  await abrirAjustes(page)
   await expect(page.locator('#tema button.on')).toHaveText('OLED')
 
   // Volver a Oscuro.
@@ -244,14 +352,16 @@ test('solo se piden papeles de Movimientos, SPY y relleno; A-Z por ticker; contr
   const tickers = await page.locator('#lista-papeles .card').evaluateAll((cs) => cs.map((c) => c.getAttribute('data-ticker')!))
   expect(tickers).toEqual([...tickers].sort((a, b) => a.localeCompare(b, 'en')))
 
-  await page.click('#btn-archivo')
+  await abrirAjustes(page, 'movimientos')
   await expect(page.locator('#control')).toBeVisible()
-  await page.locator('#control summary').click()
   const usadas = P.MOV.length
-  await expect(page.locator('#control-resumen')).toHaveText(`(${usadas} usadas, 0 descartadas)`)
+  await expect(page.locator('#control-resumen')).toHaveText(`${usadas} usadas, 0 descartadas.`)
   // Las 5 filas arrastradas del final, en un solo rango.
   await expect(page.locator('#tabla-control tr.ignorada')).toHaveCount(1)
   await expect(page.locator('#tabla-control tr.ignorada')).toContainText('sin Ticker ni Cantidad')
+  // Relleno: «‹» vuelve a Ajustes y de ahí a Relleno.
+  await page.click('[data-pag="movimientos"] [data-atras]')
+  await page.click('[data-ir="relleno"]')
   await expect(page.locator('#relleno-info')).toHaveText(/^Papeles de relleno usados: \d+ \(lista fija; la planilla no tiene hoja «Relleno»\)\.$/)
   // Lista de los papeles de relleno usados, A-Z, sin papeles propios.
   const lista = (await page.locator('#relleno-lista').innerText()).split(', ')
@@ -272,7 +382,7 @@ test('un papel en cartera sin precio: total con los demás y aviso', async ({ pa
   await expect(page.locator('#t-valor')).toHaveText(/^u\$s [\d.]+,\d\d$/)
   await expect(page.locator('#t-resultado .kv', { hasText: 'Cartera' }).locator('b')).not.toHaveText('Sin datos')
   await expect(page.locator(`#lista-papeles .card[data-ticker="${falta}"] .nm small`)).toHaveText('— cartera')
-  await page.click('#btn-archivo')
+  await abrirAjustes(page, 'precios')
   await expect(page.locator('#precios-info')).toContainText(`Sin precio: ${falta}`)
   expect(errores).toEqual([])
 })
@@ -288,17 +398,17 @@ test('encabezado: ícono en el teléfono, ícono e «Inversiones» en pantallas 
   if (ancho >= 700) await expect(page.locator('.ttl span')).toHaveText('Inversiones')
   else await expect(page.locator('.ttl span')).toBeHidden()
   // Nada del encabezado se sale de la pantalla.
-  const der = await page.locator('#btn-archivo').evaluate((b) => b.getBoundingClientRect().right)
+  const der = await page.locator('#btn-ajustes').evaluate((b) => b.getBoundingClientRect().right)
   expect(der).toBeLessThanOrEqual(ancho)
   await captura(page, 'encabezado', false)
   expect(errores).toEqual([])
 })
 
-test('país no reconocido: aviso en la ventana del archivo y punto gris en la lista', async ({ page }) => {
+test('país no reconocido: aviso en Ajustes › Planilla y punto gris en la lista', async ({ page }) => {
   const { errores } = await preparar(page)
   await cargarPlanilla(page, { ...PAISES_EN_INGLES, MELI: 'Narnia' })
-  await expect(page.locator('#punto-archivo')).toBeVisible()
-  await page.click('#btn-archivo')
+  await expect(page.locator('#punto-ajustes')).toBeVisible()
+  await abrirAjustes(page, 'planilla')
   await expect(page.locator('#lista-advertencias')).toContainText('País no reconocido: «Narnia» (papeles: MELI)')
   await page.click('#sheet [data-cerrar]:visible')
   await page.click('#pestanas [data-pestana="analisis"]')
@@ -333,6 +443,7 @@ test('una versión nueva de la app no pierde el historial de Tiingo ni la cola d
   const { errores, contadores } = await preparar(page)
   await cargarPlanilla(page)
   await expect.poll(() => contadores.historial.length).toBe(45)
+  await esperarEnvioGuardado(page, 45)
   // Esperar a que el service worker controle la página (hace falta para que haya «versión nueva»).
   await page.evaluate(() => navigator.serviceWorker.ready)
   await page.reload()
@@ -355,7 +466,7 @@ test('una versión nueva de la app no pierde el historial de Tiingo ni la cola d
   // Mismo historial y misma cola; no se volvió a pedir nada.
   expect(await datosGuardados(page)).toEqual(antes)
   expect(contadores.historial.length).toBe(45)
-  await page.click('#btn-archivo')
+  await abrirAjustes(page, 'historial')
   await expect(page.locator('#historial-estado')).toContainText(`Pendientes: ${antes.cola.length} pedidos`)
   await page.click('#sheet [data-cerrar]:visible')
 
@@ -394,10 +505,11 @@ test('historial: una cola de otra lista (versión anterior u otro archivo) se al
   )
   await cargarPlanilla(page)
   await expect.poll(() => contadores.historial.length).toBe(45)
+  await esperarEnvioGuardado(page, 45)
   expect(contadores.historial.filter((t) => t.startsWith('VIEJO'))).toEqual([])
   const propios = [...new Set(P.MOV.map((m) => m.t))]
   expect(contadores.historial.filter((t) => propios.includes(t)).length).toBeGreaterThan(5)
-  await page.click('#btn-archivo')
+  await abrirAjustes(page, 'historial')
   const he = page.locator('#historial-estado')
   await expect(he).toContainText(/Último envío \(\d\d\/\d\d\/\d{4} \d\d:\d\d\): 45 pedidos: 45 con datos, 0 vacíos, 0 con error\. De tus papeles: \d+ pedidos: \d+ con datos, 0 vacíos, 0 con error\./)
   await expect(he).toContainText(/Pendientes: \d+ pedidos \(\d+ de tus papeles\)/)
@@ -409,12 +521,13 @@ test('historial: papeles vacíos y con error se ven en la sección Historial', a
   const { errores, contadores } = await preparar(page, [], { vacios: ['KO'], errores: { AAPL: 'Tiingo: HTTP 500 — falla de prueba' } })
   await cargarPlanilla(page)
   await expect.poll(() => contadores.historial.length).toBe(45)
+  await esperarEnvioGuardado(page, 45)
   // Una hora después sigue con el resto (y vuelve a intentar AAPL).
   await page.clock.setFixedTime(new Date(HOY.getTime() + 61 * 60_000))
   await page.reload()
   await expect.poll(() => contadores.historial.length).toBeGreaterThan(45)
   await expect.poll(() => contadores.historial.includes('KO') && contadores.historial.includes('AAPL')).toBe(true)
-  await page.click('#btn-archivo')
+  await abrirAjustes(page, 'historial')
   const he = page.locator('#historial-estado')
   await expect(he).toContainText('Tiingo no devolvió cierres de: KO')
   await expect(he).toContainText(/Último error de Tiingo \(.*\): AAPL: Tiingo: HTTP 500 — falla de prueba/)
@@ -453,16 +566,19 @@ test('cambios de ratio: split con acreditación demorada y cambio del CEDEAR sin
   await page.waitForTimeout(500)
   await page.clock.setFixedTime(new Date(HOY.getTime() + 61 * 60_000))
   await page.reload()
-  await page.click('#btn-archivo')
+  await abrirAjustes(page, 'historial')
   await expect(page.locator('#historial-estado')).not.toContainText('Pendientes')
   await expect(page.locator('#historial-estado')).toContainText('3 de 3 papeles')
-  // La ventana del archivo lista los dos cambios de ratio.
+  // Ajustes › Cambios de ratio lista los dos cambios.
+  await page.click('[data-pag="historial"] [data-atras]')
+  await expect(page.locator('#fila-ratios')).toHaveText('2 cambios')
+  await page.click('[data-ir="ratios"]')
   const filas = page.locator('#tabla-ratios tr')
   await expect(filas).toHaveCount(3)
   await expect(filas.nth(1)).toHaveText(['RATC', '15/05/2026', '50 → 100', '10', '20', 'ninguno', 'Cambio de ratio del CEDEAR, sin split en EE.UU.'].join(''))
   await expect(filas.nth(2)).toHaveText(['SPLT', '17/04/2026', '89 → 2.225', '25', '25', '06/04/2026 (25:1)', 'Split 25:1 en EE.UU.; acreditado 11 días después.'].join(''))
   await expect(page.locator('#ratios-avisos')).toBeEmpty()
-  await page.locator('#ratios').scrollIntoViewIfNeeded()
+  await page.locator('#tabla-ratios').scrollIntoViewIfNeeded()
   await captura(page, '10-cambios-de-ratio', false)
   await page.click('#sheet [data-cerrar]:visible')
   // Resultado por período, por mes: el valor no salta en ningún mes.
