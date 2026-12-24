@@ -12,8 +12,9 @@ visual y de cálculo: `docs/prototipo.html` (datos inventados).
   escribe, relee y verifica, y restaura si falla. Cada archivo termina con
   `fin;<filas>`. Formato y reglas: secciones 3.4 y 3.5 de la especificación.
 - Con la carpeta, los movimientos se cargan, editan y borran en la app (botón
-  «Cargar» y Ajustes › Movimientos), con validaciones y el mismo guardado seguro
-  (sección 3.6).
+  «+» y Ajustes › Movimientos), con validaciones y el mismo guardado seguro
+  (sección 3.6). El catálogo (con cambio de ratio y «Pegar varios»), los sectores
+  y el relleno también se editan en la app (sección 3.7).
 - **Nunca escribe** en la planilla `.xlsx`: la abre con `showOpenFilePicker` y pide
   permiso solo de lectura. En navegadores sin esa función (Firefox, etc.) usa un
   `<input type="file">` y el archivo hay que elegirlo en cada lectura.
@@ -64,13 +65,15 @@ index.html, src/            app (Vite + TypeScript)
   planilla.ts, xlsx.ts, zip.ts, archivo.ts, diagnostico.ts   lectura del archivo
   datos/                    archivos de la app: csv.ts (formato), tablas.ts (tablas e
                             importación), carpeta.ts (carpeta, guardado seguro, respaldo),
-                            movimientos.ts (validación de la carga y archivos que cambian)
+                            movimientos.ts (validación de la carga y archivos que cambian),
+                            catalogo.ts (países, sectores, papeles, pegar varios y relleno)
   precios.ts                precios y CCL de hoy
   relleno.ts                tickers de relleno
   fuentes/                  Tiingo (cliente, planificador, historial) y CCL histórico
   calculo/                  recorrido, ratios, cierres y períodos (funciones puras)
   ui/                       pantallas, gráficos SVG, mapa, ventana que sube desde abajo y
-                            carga de movimientos (carga.ts)
+                            carga de movimientos (carga.ts), catálogo, sectores y relleno
+                            (catalogo.ts) y campos con sugerencias y teclado (sugerencias.ts)
   actualizacion.ts, sw-template.js   service worker y aviso de versión nueva
 functions/api/              Pages Functions: precios.ts (Finnhub), historial.ts (Tiingo)
 servidor/comun.ts           código común de las funciones (no es una ruta)

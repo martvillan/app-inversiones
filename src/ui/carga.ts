@@ -2,7 +2,7 @@
 // (Compra, Venta, Dividendo y Ratio) y la lista de Ajustes › Movimientos.
 // Las reglas están en src/datos/movimientos.ts; guardar lo hace main.ts con
 // el guardado seguro.
-import { comisionDe, leerNumeroForm, nuevoId, numeroForm, OPERACIONES, tenenciaEn, validar, type Borrador, type Campo, type ContextoCarga, type Mensaje } from '../datos/movimientos'
+import { comisionDe, leerNumeroForm, nuevoId, numeroForm, tenenciaEn, validar, type Borrador, type Campo, type ContextoCarga, type Mensaje } from '../datos/movimientos'
 import type { MovApp, OperacionApp } from '../datos/tablas'
 import { $, h, normalizarTexto, vaciar, type Hijo } from './dom'
 import { atras, cerrar, encabezadoHoja } from './hoja'
@@ -17,7 +17,14 @@ export interface EntornoCarga {
   guardar(cambio: { mov?: MovApp; borrar?: string }): Promise<string | null>
   /** Avisos de borrar (ventas que quedarían sin tenencia) y el cambio del ratio del catálogo. */
   alBorrar(id: string): { errores: string[]; nota: string }
+  /** Abre la ficha de un papel nuevo con ese ticker; al guardarlo, `alAgregar` con el ticker guardado. */
+  agregarPapel(ticker: string, alAgregar: (ticker: string) => void): void
 }
+
+/** Operaciones del formulario de carga (el cambio de ratio se carga desde la ficha del papel, en el catálogo). */
+export const OPERACIONES_CARGA: readonly OperacionApp[] = ['Compra', 'Dividendo', 'Venta']
+/** Filtros de Ajustes › Movimientos (los cambios de ratio ya cargados también se ven ahí). */
+export const OPERACIONES_LISTA: readonly OperacionApp[] = ['Compra', 'Dividendo', 'Venta', 'Ratio']
 
 const N0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 })
 const N2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -42,12 +49,16 @@ export function avisoFlotante(texto: string) {
 
 /**
  * Formulario de un movimiento: nuevo (sin `mov`) o para editar. `dentro`:
- * se abrió desde la lista (al guardar vuelve a ella); si no, cierra la ventana.
+ * se abrió desde otra página (al guardar vuelve a ella); si no, cierra la ventana.
+ * `ratioDe`: cambio de ratio nuevo de ese papel (desde su ficha del catálogo).
+ * Un cambio de ratio (nuevo o para editar) tiene su propio formulario, sin
+ * elegir la operación ni el papel.
  */
-export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined, dentro: boolean): Hijo[] {
+export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined, dentro: boolean, opciones: { ratioDe?: string } = {}): Hijo[] {
   const ctx0 = env.contexto()
   const hoy = ctx0?.hoy ?? ''
   const editar = !!mov
+  const modoRatio = mov ? mov.operacion === 'Ratio' : !!opciones.ratioDe
   const b: Borrador = mov
     ? {
         id: mov.id,
@@ -61,7 +72,7 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
         dividendo: numeroForm(mov.dividendo),
         ratioNuevo: numeroForm(mov.ratioNuevo),
       }
-    : { operacion: 'Compra', fecha: hoy, ticker: '', cantidad: '', precio: '', ccl: '', comision: '', dividendo: '', ratioNuevo: '' }
+    : { operacion: modoRatio ? 'Ratio' : 'Compra', fecha: hoy, ticker: opciones.ratioDe ?? '', cantidad: '', precio: '', ccl: '', comision: '', dividendo: '', ratioNuevo: '' }
   // Comisión y CCL calculados mientras no se escriban a mano.
   let comisionAuto = !editar
   let cclAuto = !editar
@@ -69,13 +80,16 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
 
   const cuerpo = h('div', 'form-mov')
   const mensajeFinal = h('p', { class: 'mensaje', id: 'carga-mensaje', role: 'status' })
-  const seg = h('div', { class: 'seg', id: 'carga-op', role: 'group', 'aria-label': 'Operación' }, ...OPERACIONES.map((o) => h('button', { type: 'button', 'data-op': o }, o)))
+  const seg = h('div', { class: 'seg', id: 'carga-op', role: 'group', 'aria-label': 'Operación' }, ...OPERACIONES_CARGA.map((o) => h('button', { type: 'button', 'data-op': o }, o)))
   const btnGuardar = h('button', { type: 'button', class: 'boton', id: 'carga-guardar' }, 'Guardar')
   const btnBorrar = editar ? h('button', { type: 'button', class: 'boton peligro', id: 'carga-borrar' }, 'Borrar') : null
 
   // Campos (se arman una vez; se muestran según la operación).
   const entrada = (id: string, attrs: Record<string, string> = {}) => h('input', { id, autocomplete: 'off', ...attrs })
   const iTicker = entrada('carga-ticker', { placeholder: 'Ticker o empresa', autocapitalize: 'characters', spellcheck: 'false' })
+  iTicker.dataset.sug = '1'
+  // En un cambio de ratio, el papel es el de la ficha (o el del movimiento).
+  if (modoRatio) iTicker.readOnly = true
   const iFecha = entrada('carga-fecha', { type: 'date', max: hoy })
   const iCantidad = entrada('carga-cantidad', { inputmode: 'numeric' })
   const iPrecio = entrada('carga-precio', { inputmode: 'decimal' })
@@ -113,7 +127,7 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
   mensajes.set('general', general)
   const filaCant = h('div', 'two', fCantidad, fPrecio, fRatio)
   const filaCcl = h('div', 'two', fCcl, fComision)
-  cuerpo.append(h('div', 'f', seg), fPapel, fFecha, fDividendo, filaCant, filaCcl, totales, general)
+  cuerpo.append(...(modoRatio ? [] : [h('div', 'f', seg)]), fPapel, fFecha, fDividendo, filaCant, filaCcl, totales, general)
 
   const valores = () => {
     iTicker.value = b.ticker
@@ -197,7 +211,7 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
     const ctx = env.contexto()
     const q = normalizarTexto(iTicker.value)
     vaciar(sugerencias)
-    if (!ctx || !q || ctx.catalogo.get(iTicker.value.trim().toUpperCase())?.ticker === iTicker.value.trim().toUpperCase() && document.activeElement !== iTicker) {
+    if (modoRatio || !ctx || !q || (ctx.catalogo.get(iTicker.value.trim().toUpperCase())?.ticker === iTicker.value.trim().toUpperCase() && document.activeElement !== iTicker)) {
       sugerencias.hidden = true
       return
     }
@@ -206,7 +220,17 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
       .sort((a, c) => Number(!normalizarTexto(a.ticker).startsWith(q)) - Number(!normalizarTexto(c.ticker).startsWith(q)) || a.ticker.localeCompare(c.ticker))
       .slice(0, 8)
     if (lista.length) sugerencias.append(...lista.map((p) => h('button', { type: 'button', 'data-ticker': p.ticker }, h('b', undefined, p.ticker), h('span', undefined, p.empresa))))
-    else sugerencias.append(h('div', 'msg e', 'No está en el catálogo. Los papeles nuevos se agregan en el catálogo (próxima etapa).'))
+    else {
+      const t = iTicker.value.trim().toUpperCase()
+      sugerencias.append(
+        h(
+          'div',
+          'msg e',
+          'No está en el catálogo. ',
+          /^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(t) ? h('button', { type: 'button', class: 'enlace', 'data-agregar': t, id: 'carga-agregar-papel' }, `Agregar ${t} al catálogo`) : null,
+        ),
+      )
+    }
     sugerencias.hidden = false
   }
 
@@ -240,6 +264,16 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
   })
   iTicker.addEventListener('focus', sugerir)
   sugerencias.addEventListener('click', (e) => {
+    const nuevo = (e.target as Element).closest<HTMLElement>('[data-agregar]')?.dataset.agregar
+    if (nuevo) {
+      sugerencias.hidden = true
+      env.agregarPapel(nuevo, (t) => {
+        b.ticker = t
+        iTicker.value = t
+        refrescar(false)
+      })
+      return
+    }
     const t = (e.target as Element).closest<HTMLElement>('[data-ticker]')?.dataset.ticker
     if (!t) return
     b.ticker = t
@@ -317,7 +351,10 @@ export function formularioMovimiento(env: EntornoCarga, mov: MovApp | undefined,
   valores()
   refrescar(false)
   return [
-    encabezadoHoja(editar ? 'Editar movimiento' : 'Cargar movimiento', editar ? `${mov!.id} · ${nombreOp(mov!.operacion)} ${mov!.ticker}` : undefined),
+    encabezadoHoja(
+      modoRatio ? (editar ? 'Editar cambio de ratio' : 'Cambio de ratio') : editar ? 'Editar movimiento' : 'Cargar movimiento',
+      editar ? `${mov!.id} · ${nombreOp(mov!.operacion)} ${mov!.ticker}` : modoRatio ? b.ticker : undefined,
+    ),
     cuerpo,
     mensajeFinal,
     h('div', 'botones pie-form', btnBorrar, btnGuardar),

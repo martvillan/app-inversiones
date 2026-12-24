@@ -2,11 +2,14 @@ import './estilos.css'
 import * as archivo from './archivo'
 import * as carpetaApp from './datos/carpeta'
 import { decodificar, leerCSV, textoProblema } from './datos/csv'
+import { sectores } from './datos/catalogo'
 import { ARCHIVOS, COMISION_INICIAL, importarPlanilla, leerTablas, textoArchivo, type LecturaTablas, type NombreArchivo } from './datos/tablas'
 import type { LecturaGuardada } from './archivo'
-import { ajustesConComision, archivosTras, erroresAlBorrar, leerNumeroForm, numeroForm, ratioCatalogoTras, type CambioRatioCatalogo, type ContextoCarga, type PapelCarga } from './datos/movimientos'
+import { ajustesConComision, archivosTras, erroresAlBorrar, leerNumeroForm, numeroForm, ratioCatalogoTras, tenenciaEn, type CambioRatioCatalogo, type ContextoCarga, type PapelCarga } from './datos/movimientos'
 import type { MovApp } from './datos/tablas'
 import { formularioMovimiento, iniciarListaMovimientos, invalidarLista, pintarListaMovimientos, resumenMov, type EntornoCarga } from './ui/carga'
+import { abrirFicha, formularioSector, iniciarListaCatalogo, iniciarRelleno, invalidarCatalogo, pegarVarios, pintarListaCatalogo, pintarRelleno, pintarSectores, refrescarAbiertos, type EntornoCatalogo } from './ui/catalogo'
+import { iniciarTeclado } from './ui/sugerencias'
 import { registrarServiceWorker, versionServiceWorker } from './actualizacion'
 import { actualizarCCLHistorial, cclHistorialGuardado, type CCLHistorialGuardado } from './fuentes/cclHistorial'
 import { avanzarHistorial, estadoTiingo, historiales, type HistorialTicker } from './fuentes/historial'
@@ -213,6 +216,21 @@ function pintarCambiosRatio() {
 
 /** Ajustes › Catálogo: los papeles de la hoja Catálogo, como se leyeron. */
 function pintarCatalogo() {
+  const app = puedeCargar()
+  $('cat-app').hidden = !app
+  $('cat-planilla').hidden = app
+  $('ir-sectores').hidden = !app
+  $('relleno-app').hidden = !app
+  $('relleno-lista').hidden = app
+  if (app) {
+    const l = tablasLeidas!
+    const version = `${copia?.leidoEn}|${l.tablas.catalogo.length}|${l.tablas.movimientos.length}`
+    pintarListaCatalogo(entornoCatalogo, version, paginaAbierta() === 'catalogo')
+    $('fila-sectores').textContent = `${cantidad(sectores(l).length)} sectores`
+    if (paginaAbierta() === 'sectores') pintarSectores(entornoCatalogo)
+    if (paginaAbierta() === 'relleno') pintarRelleno(entornoCatalogo)
+    refrescarAbiertos()
+  }
   const cat = (lectura?.datos.catalogo ?? []).filter((c) => c.ticker)
   const conError = cat.filter((c) => c.conError).length
   $('fila-catalogo').textContent = lectura ? `${cantidad(cat.length)} papeles${conError ? `, ${conError} con error` : ''}` : 'Sin datos'
@@ -1082,6 +1100,7 @@ const entornoCarga: EntornoCarga = {
     return v ? { valor: v, origen: fecha >= hoyISO() ? 'de hoy' : 'de esa fecha' } : null
   },
   guardar: guardarMovimiento,
+  agregarPapel: (ticker, alAgregar) => abrirFicha(entornoCatalogo, null, { nuevo: ticker, alGuardar: alAgregar }),
   alBorrar: (id) => {
     const ctx = contextoCarga()
     if (!ctx) return { errores: [], nota: '' }
@@ -1089,6 +1108,38 @@ const entornoCarga: EntornoCarga = {
       .map((r) => `El ratio de ${r.ticker} en el catálogo vuelve de ${r.antes ? numero(r.antes, 4) : '—'}:1 a ${numero(r.despues, 4)}:1.`)
       .join(' ')
     return { errores: erroresAlBorrar(ctx, id), nota }
+  },
+}
+
+/**
+ * Guardado seguro de archivos del catálogo, sectores o relleno. Después de
+ * releer, comprueba que cada archivo quedó con las filas que se escribieron.
+ */
+async function guardarTablas(armar: (l: LecturaTablas) => [NombreArchivo, string][], que: string): Promise<string | null> {
+  let escritos: [NombreArchivo, string][] = []
+  const copias = await guardarEnCarpeta(() => (escritos = armar(tablasLeidas!)))
+  if (copias === null) return null
+  const l = tablasLeidas
+  for (const [n, texto] of escritos) {
+    const esperado = leerTablas({ [n]: texto }).crudas[n]
+    if (!l || JSON.stringify(l.crudas[n]) !== JSON.stringify(esperado))
+      throw new Error(`Se escribió ${n}, pero al releerlo el cambio no aparece igual. Revisá Ajustes › Carpeta de datos y restaurá una copia si hace falta.`)
+  }
+  invalidarCatalogo()
+  actualizarTodo()
+  return `${que}. Verificado.`
+}
+
+const entornoCatalogo: EntornoCatalogo = {
+  lectura: () => (puedeCargar() ? tablasLeidas! : null),
+  tenencia: (t) => {
+    const ctx = contextoCarga()
+    return ctx ? tenenciaEn(ctx.movimientos, ctx.validos, t, ctx.hoy) : 0
+  },
+  propios: () => tablasLeidas?.tablas.movimientos.map((m) => m.ticker).filter((t, i, a) => a.indexOf(t) === i) ?? [],
+  guardar: guardarTablas,
+  cambioRatio: (ticker) => {
+    if (puedeCargar()) ir('carga', formularioMovimiento(entornoCarga, undefined, true, { ratioDe: ticker }))
   },
 }
 
@@ -1235,6 +1286,8 @@ async function iniciar() {
     pintarHojaArchivo()
     if (pagina === 'respaldo') cargarRespaldo()
     if (pagina === 'importar') prepararImportar()
+    if (pagina === 'catalogo') invalidarCatalogo()
+    if (pagina === 'catalogo' || pagina === 'sectores' || pagina === 'relleno') pintarCatalogo()
     if (pagina === 'movimientos') {
       invalidarLista()
       pintarCarga()
@@ -1298,6 +1351,11 @@ async function iniciar() {
   $('btn-cargar').addEventListener('click', () => abrirCarga())
   $('btn-cargar-lista').addEventListener('click', () => abrirCarga(undefined, true))
   iniciarListaMovimientos(pintarCarga)
+  iniciarListaCatalogo(pintarCatalogo)
+  iniciarRelleno(entornoCatalogo)
+  iniciarTeclado()
+  $('btn-cat-agregar').addEventListener('click', () => abrirFicha(entornoCatalogo, null))
+  $('btn-cat-pegar').addEventListener('click', () => ir('pegar', pegarVarios(entornoCatalogo)))
   $('input-comision').addEventListener('change', guardarComision)
   $('sheet').addEventListener('click', (e) => {
     const t = e.target as Element
@@ -1306,6 +1364,10 @@ async function iniciar() {
       const m = movimientosLeidos().find((x) => x.id === mv.dataset.mov)
       if (m) abrirCarga(m, true)
     }
+    const pp = t.closest<HTMLElement>('[data-papel]')
+    if (pp && puedeCargar()) abrirFicha(entornoCatalogo, pp.dataset.papel!)
+    const sc = t.closest<HTMLElement>('[data-sector]')
+    if (sc && puedeCargar()) ir('sector', formularioSector(entornoCatalogo, sc.dataset.sector!))
     const re = t.closest<HTMLElement>('[data-reescribir]')
     if (re) reescribir(re.dataset.reescribir as NombreArchivo)
     const rs = t.closest<HTMLElement>('[data-restaurar]')
