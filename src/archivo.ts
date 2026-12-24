@@ -1,5 +1,6 @@
 // Acceso al .xlsx con la File System Access API, SOLO LECTURA.
-// La app nunca pide permiso de escritura ni escribe en el archivo.
+// La app nunca pide permiso de escritura ni escribe en el Excel: lo lee para
+// mostrarlo (mientras no haya carpeta de datos) o para importarlo.
 import * as db from './db'
 import { diagnosticar } from './diagnostico'
 import { procesarPlanilla, type DatosPlanilla } from './planilla'
@@ -60,6 +61,24 @@ export async function elegirArchivo(): Promise<FileSystemFileHandle | null> {
   }
 }
 
+/**
+ * Elige un Excel para importar: no se guarda el acceso ni cambia la planilla
+ * que usa la app. null si se canceló.
+ */
+export async function elegirExcelParaImportar(): Promise<File | null> {
+  try {
+    const [h] = await window.showOpenFilePicker!({
+      multiple: false,
+      id: 'planilla-cedears',
+      types: [{ description: 'Planilla de Excel (.xlsx)', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }],
+    })
+    return await h.getFile()
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') return null
+    throw e
+  }
+}
+
 export async function handleGuardado(): Promise<FileSystemFileHandle | undefined> {
   return db.leer<FileSystemFileHandle>(CLAVE_HANDLE)
 }
@@ -113,7 +132,7 @@ export async function leerArchivo(h: FileSystemFileHandle, reintentoMs = 2000): 
  * Los bytes se leen una sola vez, así el diagnóstico describe
  * exactamente lo que recibió la librería.
  */
-export async function procesarArchivo(archivo: File): Promise<LecturaGuardada> {
+export async function procesarArchivo(archivo: File, guardar = true): Promise<LecturaGuardada> {
   let bytes: Uint8Array | null = null
   let datos: DatosPlanilla
   let lector: Lector
@@ -140,7 +159,7 @@ export async function procesarArchivo(archivo: File): Promise<LecturaGuardada> {
     diagnosticoRespaldo,
     restosAlFinal,
   }
-  await db.guardar(CLAVE_DATOS, lectura)
+  if (guardar) await db.guardar(CLAVE_DATOS, lectura)
   return lectura
 }
 

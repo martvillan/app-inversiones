@@ -6,7 +6,7 @@ Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Carga
 
 ## 1. Principios
 
-- **Solo lectura.** La app lee una planilla `.xlsx` que edita el usuario y nunca escribe en ella.
+- **La app escribe solo en sus archivos, en la carpeta elegida; el Excel solo se lee para importar.** Nunca modifica la planilla `.xlsx`. En la carpeta escribe únicamente sus 4 archivos y sus copias en `respaldo/`; los demás archivos no los lee ni los toca (sección 3.4).
 - **Privacidad.** Repo privado. Sin analíticas, sin cuentas de usuario, sin servidor propio de datos. Las operaciones del usuario no salen del dispositivo. A los servicios externos solo se les piden precios por ticker, nunca cantidades ni montos.
 - **Claves.** `FINNHUB_KEY` y `TIINGO_KEY` viven como secretos de Cloudflare Pages (Production y Preview). Nunca en el código, el repo, el navegador ni el chat.
 - **Sin dependencias externas en tiempo de ejecución** aparte de las fuentes de la sección 4. Librerías instaladas con npm e incluidas en el build. Nada desde CDN.
@@ -23,6 +23,8 @@ Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Carga
 - Celular primero; en pantallas de 900 px o más, dos columnas.
 
 ## 3. Planilla
+
+De dónde salen los datos: de los archivos de la app en la carpeta de datos (3.4). Mientras no se eligió una carpeta con datos (o en un navegador que no permite elegir carpetas), de la planilla `.xlsx`, como antes. La planilla también es el origen de la importación (3.5).
 
 Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia (la app se adapta a ella). Lectura, permisos, copia guardada y diagnóstico: se mantiene lo que ya funciona en la prueba técnica.
 
@@ -98,6 +100,52 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
 - Un ticker de EE.UU. por fila, desde la fila siguiente. Se ignoran los vacíos y los repetidos.
 - Un valor que no parece un ticker es un error con hoja, fila y columna, y se ignora.
 - Si la hoja no existe o no tiene tickers, se usa la lista fija (sección 4).
+
+### 3.4 Archivos de la app (carpeta de datos)
+
+La app guarda los datos en sus propios archivos, en una carpeta que elige el usuario (por ejemplo, la de Syncthing), con `showDirectoryPicker` y permiso de lectura y escritura.
+
+- **Archivos:** `movimientos.csv`, `catalogo.csv`, `relleno.csv` y `ajustes.csv`. Copias en la subcarpeta `respaldo/`. Ningún otro archivo de la carpeta se lee ni se toca.
+- **Formato** (pensado para abrirlos en Excel u Hojas de cálculo en español):
+  - UTF-8 con BOM; separador `;`; fin de línea CRLF;
+  - decimales con coma y sin separador de miles (`1234,56`), con todos los decimales que tenga el número (ida y vuelta exacta);
+  - fechas `dd/mm/aaaa`;
+  - textos con `;`, comillas, saltos de línea o espacios en los extremos, entre comillas.
+- **Al leer, tolerante:** con o sin BOM; `;` o `,` como separador (según el encabezado); fechas `dd/mm/aaaa`, `d/m/aaaa` o `aaaa-mm-dd`; coma o punto decimal (con los dos, el último es el decimal); UTF-8 o, si no lo es, windows-1252. Las filas vacías se saltean; el orden de las columnas no importa (se reconocen por el encabezado).
+- **Columnas:**
+  - `movimientos.csv`: `id;fecha;operacion;ticker;cantidad;precio_ars;comision_ars;ccl;dividendo_usd;ratio_nuevo`.
+    - `id` empieza con letra (`m0001`), para que Excel no lo convierta en número. Un id repetido es error.
+    - `operacion`: Compra, Venta, Dividendo o Ratio. Ratio: `cantidad` = CEDEARs recibidos, `ratio_nuevo` el ratio después del cambio (`25:1`); internamente es la compra a cero de 3.2 (precio 0).
+  - `catalogo.csv`: `ticker;empresa;sector;pais;ratio` (país en inglés).
+  - `relleno.csv`: `ticker`. Si falta el archivo, la lista fija.
+  - `ajustes.csv`: `clave;valor`. Por ahora `comision_pct` (0 a 20; inicial 0,8, la de la planilla: precio × cantidad × 0,005 × 1,6). Si falta el archivo, 0,8.
+  - Faltan `movimientos.csv` o `catalogo.csv`, o una columna obligatoria: error.
+- **Validación por fila:** las mismas reglas de 3.1 y 3.2; los errores dicen archivo, línea y columna y se ven en Ajustes › Carpeta de datos. Las filas con error no cuentan.
+- **Línea de control:** cada archivo termina con `fin;<cantidad de filas de datos>`.
+  - Al leer: si falta, si la cantidad no coincide o si hay líneas después de ella, aviso con el archivo y el problema (franja de errores, punto del engranaje y Ajustes › Carpeta de datos). Lo que está después de la línea de control se ignora.
+  - Caso cubierto: el archivo se abrió y se guardó en otra app que dejó restos de la versión anterior al final (líneas viejas repetidas después de `fin;N`).
+  - Un archivo con problemas en su línea de control no se escribe sin confirmación: se ofrece «Restaurar una copia» (Respaldo) o «Guardar lo leído» (lo reescribe sin los restos, con copia antes). Importar encima pide confirmación nombrando el problema.
+- **Guardado seguro** (todo cambio en un archivo):
+  1. Comprobar que el archivo no cambió desde la última lectura (fecha, tamaño y contenido; o si apareció o se borró). Si cambió (por ejemplo, llegó por Syncthing), no escribe: relee la carpeta y avisa «cambió en otro lado… se cargó la versión de la carpeta: revisala y volvé a intentar». Cuando el cambio toca varios archivos, se comprueban todos antes de escribir el primero.
+  2. Copia del archivo actual en `respaldo/<archivo>-aaaammdd-hhmmss.csv`, verificada; quedan las últimas 10 de cada archivo.
+  3. Escribir (sin conservar lo anterior), releer y comparar byte por byte.
+  4. Si la verificación falla: volver a la versión anterior, verificarla y avisar con el error exacto (bytes escritos y leídos, y la copia usada).
+  - Después de guardar, la app relee la carpeta: lo que muestra es lo que quedó escrito.
+- **Permiso:** la carpeta se elige una vez y se guarda en el navegador. Al abrir la app, si el navegador pide confirmar (Vivaldi en Android), la franja «Permitir acceso» de siempre lo pide con un solo toque, para la carpeta entera (los 4 archivos y `respaldo/`), nunca uno por archivo. Mientras tanto se muestra la copia guardada de la última lectura.
+- **Al abrir la app y al volver a ella:** relee los archivos que cambiaron (fecha o tamaño) y usa la copia guardada de los demás.
+- **Respaldo** (Ajustes › Archivos › Respaldo): las copias, de la más nueva a la más vieja, con «Restaurar» (con confirmación; antes se guarda una copia del archivo actual).
+
+### 3.5 Importar desde Excel
+
+Ajustes › Archivos › Importar desde Excel.
+
+- **Origen:** la planilla leída (la de hoy, o la última que leyó la app) o «Elegir Excel». El Excel se lee con el lector de la planilla (sección 3) y no se modifica; elegirlo acá no cambia el archivo de la planilla guardado.
+- **Resumen antes de importar:** movimientos, cambios de ratio, papeles del catálogo, relleno (de la hoja o lista fija), comisión y las filas que no se importan (fila, ticker y motivo: las mismas que hoy no cuentan en los cálculos).
+- **Qué se importa:**
+  - los movimientos que usan los cálculos, en el orden de la planilla, con ids `m0001…`;
+  - las compras a cero pasan a «Ratio», con el ratio nuevo calculado como en 3.2 (el último, el del Catálogo);
+  - el catálogo (sin filas sin ticker; si un ticker se repite, el primero; un ratio inválido queda vacío), el relleno y `comision_pct` (la de la carpeta si ya tenía `ajustes.csv`; si no, 0,8).
+- **Al tocar Importar:** si no hay carpeta, se elige; se pide el permiso si hace falta; si la carpeta ya tiene datos de la app, se pide confirmación (se reemplazan, con copia antes). Se escriben los 4 archivos con el guardado seguro (movimientos al final), se releen y se verifica que los movimientos que usan los cálculos sean los mismos que con el Excel, en el mismo orden: «Importado y verificado: N movimientos…». Si algo falla a mitad, el aviso dice qué archivos ya se habían guardado.
 
 ## 4. Fuentes de datos
 
@@ -205,11 +253,12 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
   - Encabezado de cada nivel: «‹» para volver (no en el primero), título y ✕ para cerrar todo. «Atrás» de Android vuelve un nivel; desde el primero, cierra. Cada nivel es una entrada del historial del navegador. Al volver, el nivel anterior queda a la altura en que estaba.
   - Primer nivel, por grupos, con un resumen en cada fila:
     - **Datos:** Movimientos (control de movimientos), Catálogo (los papeles de la hoja Catálogo, A-Z, con empresa, sector, país y ratio; los que tienen error, en rojo) y Relleno;
-    - **Archivos:** Planilla (archivo leído, elegir o volver a leer, errores y avisos de la planilla);
+    - **Archivos:** Carpeta de datos (carpeta, permiso, cada archivo con filas, fecha y problemas, elegir otra o volver a leer, errores y avisos de los archivos), Respaldo (solo con carpeta), Importar desde Excel y Planilla (solo sin carpeta: archivo leído, elegir o volver a leer, errores y avisos de la planilla);
     - **Apariencia:** Tema;
     - **Fuentes:** Precios de hoy, Historial y Cambios de ratio;
     - **App:** Diagnóstico, Versión y datos de la compilación.
-  - **Avisos:** el punto del engranaje sigue (naranja; rojo si la planilla tiene errores o no se pudo leer) y también aparece en la fila correspondiente (Planilla, Precios de hoy, Historial o Cambios de ratio). «Ver» en la franja de errores abre Ajustes › Planilla; «‹» vuelve a Ajustes.
+  - **Avisos:** el punto del engranaje sigue (naranja; rojo si la planilla tiene errores o no se pudo leer) y también aparece en la fila correspondiente (Carpeta de datos o Planilla, Precios de hoy, Historial o Cambios de ratio). «Ver» en la franja de errores abre Ajustes › Carpeta de datos (o Planilla, sin carpeta); «‹» vuelve a Ajustes.
+  - **Inicio** (sin datos): «Elegir carpeta de datos» (si ya tiene los archivos de la app, por ejemplo desde otro teléfono, los lee) y «Elegir archivo de Excel».
 
 - **Montos:** en u$s, siempre con dos decimales (u$s 12,34), en todas las pantallas, incluidos los dividendos. En pesos, sin decimales ($ 1.235). Los % con un decimal. Un monto menor a medio centavo (en $, a medio peso) se muestra como cero, sin signo y en gris. Las marcas del eje de los gráficos son compactas (u$s 12 k); al tocar el gráfico, los valores van con centavos.
 

@@ -1,11 +1,17 @@
 # CEDEARs
 
-App web instalable (PWA) para seguir una cartera de CEDEARs. **Lee** una planilla
-`.xlsx` local que edita el usuario y muestra cartera, análisis contra SPY y
-dividendos. Especificación: `docs/especificacion.md` (fuente de verdad). Referencia
+App web instalable (PWA) para seguir una cartera de CEDEARs. Guarda los datos en
+sus propios archivos CSV, en una carpeta que elige el usuario (por ejemplo, la de
+Syncthing), y muestra cartera, análisis contra SPY y dividendos. La planilla `.xlsx`
+se usa para importar (y, mientras no hay carpeta, como antes). Especificación: `docs/especificacion.md` (fuente de verdad). Referencia
 visual y de cálculo: `docs/prototipo.html` (datos inventados).
 
-- La app **nunca escribe** en el archivo: lo abre con `showOpenFilePicker` y pide
+- La app escribe solo `movimientos.csv`, `catalogo.csv`, `relleno.csv` y
+  `ajustes.csv` en la carpeta elegida, y sus copias en `respaldo/` (las últimas 10
+  de cada uno), con guardado seguro: comprueba cambios externos, hace la copia,
+  escribe, relee y verifica, y restaura si falla. Cada archivo termina con
+  `fin;<filas>`. Formato y reglas: secciones 3.4 y 3.5 de la especificación.
+- **Nunca escribe** en la planilla `.xlsx`: la abre con `showOpenFilePicker` y pide
   permiso solo de lectura. En navegadores sin esa función (Firefox, etc.) usa un
   `<input type="file">` y el archivo hay que elegirlo en cada lectura.
 - Si una lectura falla, Ajustes › Diagnóstico muestra un diagnóstico copiable, sin
@@ -53,6 +59,8 @@ index.html, src/            app (Vite + TypeScript)
   main.ts                   arranque, lectura del archivo y fuentes
   modelo.ts                 arma los datos de las pantallas
   planilla.ts, xlsx.ts, zip.ts, archivo.ts, diagnostico.ts   lectura del archivo
+  datos/                    archivos de la app: csv.ts (formato), tablas.ts (tablas e
+                            importación), carpeta.ts (carpeta, guardado seguro, respaldo)
   precios.ts                precios y CCL de hoy
   relleno.ts                tickers de relleno
   fuentes/                  Tiingo (cliente, planificador, historial) y CCL histórico

@@ -163,11 +163,18 @@ button.row:active{background:var(--slot)}
 .row .seg{width:180px}
 #pie-app{margin-top:10px}
 .enlace{color:var(--accent);font-weight:600;min-height:44px}
+.row.archivo{align-items:flex-start}
+.row .problema{display:block;font-size:.85rem;margin-top:4px}
+.row .t .botones{margin-top:8px}
+.resumen-importar{margin-top:12px}
+.resumen-importar .kv:first-child{border-top:none}
+#importar-origen{margin-top:10px}
+#tabla-descartados th,#tabla-descartados td{text-align:left;white-space:normal}
 .botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .ajuste{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .boton{min-height:44px;padding:0 16px;border-radius:10px;background:var(--accent);color:#fff;font-weight:700}
 .boton.secundario{background:var(--slot);color:var(--text)}
-#inicio .boton{margin-top:12px}
+#inicio .botones{margin-top:12px}
 .mensaje.ok{color:var(--goal)}.mensaje.error,.error{color:var(--del)}
 .aviso{color:var(--warn);font-weight:600}
 pre{white-space:pre-wrap;word-break:break-all;background:var(--slot);border-radius:10px;padding:10px;font-size:.78rem;margin:6px 0}

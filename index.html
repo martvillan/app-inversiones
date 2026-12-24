@@ -49,9 +49,13 @@
       </div>
 
       <section id="inicio" class="panel" hidden>
-        <div class="ptitle">Planilla</div>
+        <div class="ptitle">Datos</div>
         <p class="cap" id="inicio-texto">Sin datos</p>
-        <button type="button" class="boton" id="btn-elegir-inicio">Elegir archivo</button>
+        <p class="cap" id="inicio-ayuda">Si ya tenés la carpeta de datos de la app (por ejemplo, la de Syncthing), elegila. Si todavía usás la planilla de Excel, elegí el archivo y después importalo desde Ajustes › Importar desde Excel.</p>
+        <div class="botones">
+          <button type="button" class="boton" id="btn-carpeta-inicio">Elegir carpeta de datos</button>
+          <button type="button" class="boton secundario" id="btn-elegir-inicio">Elegir archivo de Excel</button>
+        </div>
       </section>
 
       <section id="v-cartera">
@@ -152,7 +156,10 @@
             </div>
             <div class="sec">Archivos</div>
             <div class="grp">
-              <button type="button" class="row" data-ir="planilla"><span class="t"><b>Planilla</b><small id="fila-planilla"></small></span><span class="punto" id="punto-planilla" hidden></span><span class="gt">›</span></button>
+              <button type="button" class="row" data-ir="carpeta"><span class="t"><b>Carpeta de datos</b><small id="fila-carpeta"></small></span><span class="punto" id="punto-carpeta" hidden></span><span class="gt">›</span></button>
+              <button type="button" class="row" data-ir="respaldo" id="ir-respaldo" hidden><span class="t"><b>Respaldo</b><small id="fila-respaldo"></small></span><span class="gt">›</span></button>
+              <button type="button" class="row" data-ir="importar"><span class="t"><b>Importar desde Excel</b><small id="fila-importar"></small></span><span class="gt">›</span></button>
+              <button type="button" class="row" data-ir="planilla" id="ir-planilla"><span class="t"><b>Planilla</b><small id="fila-planilla"></small></span><span class="punto" id="punto-planilla" hidden></span><span class="gt">›</span></button>
             </div>
             <div class="sec">Apariencia</div>
             <div class="grp">
@@ -204,13 +211,48 @@
               <button id="btn-permitir-hoja" type="button" class="boton" hidden>Permitir acceso</button>
               <button id="btn-releer" type="button" class="boton secundario" hidden>Volver a leer</button>
             </div>
-            <div id="errores" hidden>
-              <div class="sec">Errores en la planilla</div>
-              <div class="scroll"><table id="tabla-errores"></table></div>
+            <!-- Errores y avisos de los datos: se mueven a la página de la fuente que se usa (Planilla o Carpeta de datos). -->
+            <div id="problemas-datos">
+              <div id="errores" hidden>
+                <div class="sec" id="errores-titulo">Errores en la planilla</div>
+                <div class="scroll"><table id="tabla-errores"></table></div>
+              </div>
+              <div id="advertencias" hidden>
+                <div class="sec">Avisos</div>
+                <div id="lista-advertencias"></div>
+              </div>
             </div>
-            <div id="advertencias" hidden>
-              <div class="sec">Avisos</div>
-              <div id="lista-advertencias"></div>
+          </div>
+
+          <div data-pag="carpeta" data-titulo="Carpeta de datos" hidden>
+            <p class="cap">La app guarda tus datos en sus propios archivos (movimientos.csv, catalogo.csv, relleno.csv y ajustes.csv), en la carpeta que elijas: por ejemplo, la de Syncthing. Solo escribe esos archivos y sus copias en «respaldo/»; los demás archivos de la carpeta no los lee ni los toca.</p>
+            <p id="carpeta-aviso-navegador" class="cap aviso" hidden>Este navegador no permite elegir carpetas: la app sigue leyendo la planilla de Excel.</p>
+            <div id="carpeta-info"></div>
+            <p id="carpeta-mensaje" class="mensaje"></p>
+            <div id="carpeta-archivos"></div>
+            <div class="botones">
+              <button id="btn-elegir-carpeta" type="button" class="boton">Elegir carpeta</button>
+              <button id="btn-permitir-carpeta" type="button" class="boton" hidden>Permitir acceso</button>
+              <button id="btn-releer-carpeta" type="button" class="boton secundario" hidden>Volver a leer</button>
+            </div>
+            <div id="lugar-problemas-carpeta"></div>
+          </div>
+
+          <div data-pag="respaldo" data-titulo="Respaldo" hidden>
+            <p class="cap">Antes de cada cambio, la app guarda una copia del archivo en «respaldo/», dentro de la carpeta de datos: quedan las últimas 10 de cada archivo.</p>
+            <p id="respaldo-mensaje" class="mensaje"></p>
+            <div id="respaldo-lista"></div>
+          </div>
+
+          <div data-pag="importar" data-titulo="Importar desde Excel" hidden>
+            <p class="cap">Lee tu planilla de Excel y escribe con sus datos los archivos de la app en la carpeta de datos. El Excel no se modifica.</p>
+            <div id="importar-origen"></div>
+            <div id="importar-resumen"></div>
+            <p id="importar-mensaje" class="mensaje"></p>
+            <input id="input-importar" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+            <div class="botones">
+              <button id="btn-importar-elegir" type="button" class="boton secundario">Elegir Excel</button>
+              <button id="btn-importar" type="button" class="boton" disabled>Importar</button>
             </div>
           </div>
 
