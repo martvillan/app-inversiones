@@ -2,7 +2,7 @@
 
 App personal para seguir una cartera de CEDEARs. Reemplaza la planilla de Google Sheets. Solo CEDEARs.
 
-Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Si algo de este documento y el prototipo no coinciden, manda este documento.
+Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Carga, edición y Ajustes: `docs/prototipo-carga.html` (datos inventados; se implementa por etapas). Si algo de este documento y el prototipo no coinciden, manda este documento.
 
 ## 1. Principios
 
@@ -46,7 +46,7 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
   - nombre, tamaño, fecha de modificación, bytes leídos, primeros y últimos bytes, SHA-256 y error;
   - marcas de fin de zip encontradas, cuál se puede usar y bytes sobrantes;
   - por cada entrada del zip: nombre interno, compresión, si usa descriptor de datos, tamaños comprimido y sin comprimir, posición, si entra en el archivo y resultado, con la primera que falla destacada.
-  - Va plegado, bajo un renglón «Diagnóstico» que se toca para abrirlo. Se abre solo únicamente si la lectura falló. Si se leyó con el lector de respaldo, el aviso naranja (por ejemplo, el de restos al final) queda a la vista y el diagnóstico, plegado.
+  - Está en Ajustes › Diagnóstico. Cuando hay uno (la lectura falló o usó el lector de respaldo), Ajustes › Planilla muestra el mensaje (por ejemplo, el aviso naranja de restos al final) y el enlace «Ver diagnóstico».
 - Los errores dicen hoja, fila, columna (letra y título real) y motivo. Las filas con error no entran en los cálculos; el resto se muestra igual.
 
 ### 3.1 Catálogo
@@ -61,7 +61,7 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
 
 - **Ratio:** también se acepta un número solo.
 - Si Google Sheets guardó "700:1" como hora o duración (700:01:00), se recupera el 700 a partir de las horas, sin los minutos.
-- **País no reconocido:** si el país de un papel de Movimientos no está en la tabla de países (`src/paises.ts`: los del mapa mundial más lugares frecuentes sin dibujo, como Hong Kong, Singapore, Bermuda o Cayman Islands), la ventana del archivo avisa «País no reconocido: X (papeles: …)» y el ícono del archivo muestra el punto. No impide nada: el papel se cuenta igual y en la lista del mapa aparece con punto gris.
+- **País no reconocido:** si el país de un papel de Movimientos no está en la tabla de países (`src/paises.ts`: los del mapa mundial más lugares frecuentes sin dibujo, como Hong Kong, Singapore, Bermuda o Cayman Islands), Ajustes › Planilla avisa «País no reconocido: X (papeles: …)» y el engranaje y la fila Planilla muestran el punto. No impide nada: el papel se cuenta igual y en la lista del mapa aparece con punto gris.
 
 ### 3.2 Movimientos
 
@@ -88,7 +88,7 @@ Un archivo `.xlsx` con dos hojas: la planilla real del usuario, que no se cambia
   - un Dividendo sin Ticker o sin Dividendo USD.
 - **Una fila con Ticker y Cantidad** pero sin Operación, o con otra operación, es un error.
 - **Títulos repetidos:** si un título esperado aparece dos veces en la fila de títulos, es un error que indica las columnas (por ejemplo, «Columnas repetidas: Ticker (C y I).») y esa hoja no se lee. Los títulos desconocidos repetidos se ignoran.
-- **Control de movimientos**, en la ventana del archivo: una lista de cada fila de la hoja con número de fila real, ticker, cantidad leída y si se usó o se descartó, con el motivo.
+- **Control de movimientos**, en Ajustes › Movimientos: una lista de cada fila de la hoja con número de fila real, ticker, cantidad leída y si se usó o se descartó, con el motivo.
   - Sin montos. Los motivos nombran columnas, nunca valores: sin Cantidad, sin Ticker, Dividendo sin Dividendo USD, error en una columna o el papel tiene un error en el Catálogo.
   - Las filas sin Ticker ni Cantidad (por ejemplo, las que tienen «Compra» arrastrado) se agrupan por rango e indican «ignorada».
 
@@ -122,7 +122,7 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
     - se sacan los pedidos de tickers que ya no están (otro archivo, una versión anterior que pedía el catálogo entero, relleno cambiado);
     - se agrega lo que falte para que cada ticker tenga cierres desde la operación más vieja hasta el cierre de la tanda (un papel nuevo, una operación más vieja cargada después).
   - **Un papel propio nunca se pide solo:** fuera de la tanda mensual, si se agregan papeles de Movimientos, se suman pedidos de relleno hasta que haya al menos tantos como propios (mínimo 5). Primero, relleno al que también le falte historial; si no alcanza, relleno ya descargado vuelto a pedir con un rango corto (el último mes). Todo en orden aleatorio.
-  - **Diagnóstico en la sección Historial** (ventana del archivo, sin montos):
+  - **Diagnóstico en Ajustes › Historial** (sin montos):
     - «Cierres hasta …: X de N papeles»: cuenta solo los papeles con el rango completo y al menos un cierre;
     - pendientes, con cuántos son de tus papeles;
     - último envío: pedidos, con datos, vacíos (respuesta sin cierres) y con error, en total y de tus papeles;
@@ -133,7 +133,7 @@ Todas las consultas con clave pasan por la Pages Function del proyecto (solo des
 - **Relleno**, para que las fuentes no puedan deducir la cartera; no se muestra en Cartera, Análisis ni Dividendos:
   - sale de la hoja «Relleno» de la planilla (sección 3.3) o, si no existe o está vacía, de una lista fija de 50 acciones y ETF populares de EE.UU.;
   - los tickers de relleno que coinciden con papeles de Movimientos (y SPY) no cuentan como relleno;
-  - la ventana del archivo muestra cuántos se usaron, de dónde salieron (hoja «Relleno» o lista fija) y la lista de esos tickers, de la A a la Z.
+  - Ajustes › Relleno muestra cuántos se usaron, de dónde salieron (hoja «Relleno» o lista fija) y la lista de esos tickers, de la A a la Z.
   - Con menos papeles en el Catálogo consultado, la cobertura depende del relleno: conviene que tenga bastantes tickers.
 - **Límite de Finnhub (60 consultas por minuto):** los precios se piden de a 40. Los tickers que Finnhub no responde por el límite usan data912 mientras tanto y se vuelven a pedir una vez, un minuto después, también en orden aleatorio.
 - **CCL de fechas pasadas (ArgentinaDatos):** se pide como máximo una vez por día, cuando faltan fechas. Solo se piden fechas: nada de la cartera.
@@ -160,8 +160,8 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
   - Con las dos cosas, el valor de la tenencia no salta ni con el split ni con la acreditación de los CEDEARs nuevos, sea cual sea el papel.
   - **Entre el split en EE.UU. y la compra a cero** (la acreditación puede demorar días): la tenencia se valúa como si los CEDEARs nuevos ya estuvieran acreditados desde el split. Lo que se tiene en dólares no cambió; solo cambió la unidad.
   - **Cambio de ratio del CEDEAR sin split en EE.UU.:** no hay ajuste de precio; solo cambia el ratio.
-  - **Sin los splits todavía** (historial guardado por una versión anterior, mientras se vuelve a descargar): un papel con compra a cero figura «Sin datos» en las fechas anteriores a su último cambio, en vez de un valor posiblemente equivocado. La ventana del archivo lo avisa.
-- **Cambios de ratio** (ventana del archivo, sin montos): por cada papel de Movimientos con compra a cero y tenencia previa, una fila con ticker, fecha de la compra a cero, CEDEARs antes → después, ratio viejo calculado (= ratio nuevo × antes ÷ después × split), ratio nuevo (el del Catálogo, o el que sigue si hubo varios), split de Tiingo asociado (el más cercano dentro de ±60 días, con fecha y factor; «ninguno» o «sin datos todavía») y una nota:
+  - **Sin los splits todavía** (historial guardado por una versión anterior, mientras se vuelve a descargar): un papel con compra a cero figura «Sin datos» en las fechas anteriores a su último cambio, en vez de un valor posiblemente equivocado. Ajustes › Cambios de ratio lo avisa.
+- **Cambios de ratio** (Ajustes › Cambios de ratio, sin montos): por cada papel de Movimientos con compra a cero y tenencia previa, una fila con ticker, fecha de la compra a cero, CEDEARs antes → después, ratio viejo calculado (= ratio nuevo × antes ÷ después × split), ratio nuevo (el del Catálogo, o el que sigue si hubo varios), split de Tiingo asociado (el más cercano dentro de ±60 días, con fecha y factor; «ninguno» o «sin datos todavía») y una nota:
   - «Split X:1 en EE.UU.; acreditado N días después»;
   - «Cambio de ratio del CEDEAR, sin split en EE.UU.»;
   - si el split y los CEDEARs no se multiplicaron por lo mismo, que también cambió el ratio del CEDEAR.
@@ -200,6 +200,16 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pestañas.
 
 - **Título:** en el teléfono, solo el ícono de la app (el texto no entra). En pantallas de 700 px o más (computadora), ícono más «Inversiones».
+
+- **Ajustes** (engranaje arriba a la derecha; diseño en `docs/prototipo-carga.html`): una ventana con niveles.
+  - Encabezado de cada nivel: «‹» para volver (no en el primero), título y ✕ para cerrar todo. «Atrás» de Android vuelve un nivel; desde el primero, cierra. Cada nivel es una entrada del historial del navegador. Al volver, el nivel anterior queda a la altura en que estaba.
+  - Primer nivel, por grupos, con un resumen en cada fila:
+    - **Datos:** Movimientos (control de movimientos), Catálogo (los papeles de la hoja Catálogo, A-Z, con empresa, sector, país y ratio; los que tienen error, en rojo) y Relleno;
+    - **Archivos:** Planilla (archivo leído, elegir o volver a leer, errores y avisos de la planilla);
+    - **Apariencia:** Tema;
+    - **Fuentes:** Precios de hoy, Historial y Cambios de ratio;
+    - **App:** Diagnóstico, Versión y datos de la compilación.
+  - **Avisos:** el punto del engranaje sigue (naranja; rojo si la planilla tiene errores o no se pudo leer) y también aparece en la fila correspondiente (Planilla, Precios de hoy, Historial o Cambios de ratio). «Ver» en la franja de errores abre Ajustes › Planilla; «‹» vuelve a Ajustes.
 
 - **Montos:** en u$s, siempre con dos decimales (u$s 12,34), en todas las pantallas, incluidos los dividendos. En pesos, sin decimales ($ 1.235). Los % con un decimal. Un monto menor a medio centavo (en $, a medio peso) se muestra como cero, sin signo y en gris. Las marcas del eje de los gráficos son compactas (u$s 12 k); al tocar el gráfico, los valores van con centavos.
 
@@ -252,7 +262,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
   - maskable para Android (192 y 512 px): fondo #16161a a sangre, sin esquinas; el dibujo llega a ~30 de 120, dentro del círculo central que muestra Android (72 de 108 dp: radio 40 de 120).
 - **Nombre de la app** (instalada y título de la página): «Inversiones».
 - `theme_color` y `background_color` del manifest: #16161a.
-- **Tema** (Configuración, en la ventana del ícono del archivo): Oscuro u OLED.
+- **Tema** (Ajustes › Apariencia): Oscuro u OLED.
   - OLED: fondo #000000; tarjetas y paneles apenas más claros (#0e0e11) con los bordes de siempre. Textos, acento, verde, rojo y gráficos no cambian.
   - La elección se guarda en el teléfono (almacenamiento local del navegador) y se aplica antes del primer dibujo al reabrir.
   - La barra de estado de Android toma el color del tema (#16161a u #000000).

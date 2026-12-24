@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Inversiones · carga y ajustes</title>
+<style>
+:root{color-scheme:dark;--accent:#7f5af0;--del:#ef4444;--goal:#22c55e;--warn:#f59e0b;--r:14px;--bg:#000;--card:#0e0e11;--elev:#141418;--slot:#232329;--border:#2a2a31;--text:#ececf1;--sub:#9c9ca8}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent;min-height:100dvh;font-variant-numeric:tabular-nums}
+button,input,textarea,select{font:inherit;color:inherit;background:none;border:none}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sub{color:var(--sub)}.up{color:var(--goal)}.down{color:var(--del)}
+.hidden{display:none!important}
+#app{max-width:620px;margin:0 auto;padding:0 16px 120px}
+.top{position:sticky;top:0;z-index:10;margin:0 -16px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.logo{width:40px;height:40px;border-radius:10px;background:#16161a;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.chip{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:10px;background:var(--slot);font-size:.88rem;font-weight:600;white-space:nowrap;margin-left:auto}
+.chip small{color:var(--sub);font-size:.78rem}
+.ib{width:44px;height:44px;border-radius:12px;background:var(--slot);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ib svg{width:22px;height:22px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-top:16px}
+.ph{font-size:.85rem;color:var(--sub);font-weight:600}
+.big{font-size:2rem;font-weight:800;margin:4px 0 8px}
+.fab{position:fixed;right:max(20px,calc(50vw - 290px));bottom:24px;z-index:20;height:56px;padding:0 22px 0 18px;border-radius:18px;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.fab svg{width:22px;height:22px}
+/* hoja */
+.ov{position:fixed;inset:0;z-index:100;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6)}
+.ov.show{display:flex}
+.sheet{width:100%;max-width:620px;height:92dvh;display:flex;flex-direction:column;background:var(--elev);border-radius:20px 20px 0 0}
+@media (min-width:700px){.ov{align-items:center}.sheet{border-radius:20px;height:86dvh}}
+.shh{display:flex;align-items:center;gap:6px;padding:10px 10px 6px 10px;border-bottom:1px solid var(--border)}
+.shh h2{flex:1;font-size:1.1rem;font-weight:700;padding-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.x{width:44px;height:44px;border-radius:12px;color:var(--sub);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.x svg{width:22px;height:22px}
+.x:active{background:var(--slot)}
+.shb{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:4px 18px 28px}
+.shf{padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--border);display:flex;gap:10px}
+.sec{font-size:.8rem;color:var(--sub);font-weight:700;margin:22px 0 4px;text-transform:none}
+.grp{background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 14px;text-align:left;border-top:1px solid var(--border)}
+.row:first-child{border-top:none}
+button.row:active{background:var(--slot)}
+.row .t{flex:1}
+.row .t b{display:block;font-weight:600;font-size:.96rem}
+.row .t small{display:block;color:var(--sub);font-size:.8rem;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .v{color:var(--sub);font-size:.9rem;white-space:nowrap}
+.row .gt{color:var(--sub);font-size:1.3rem;line-height:1}
+.seg{display:flex;background:var(--slot);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:40px;padding:0 10px;border-radius:9px;font-size:.88rem;font-weight:600;color:var(--sub);white-space:nowrap}
+.seg button.on{background:var(--accent);color:#fff}
+.btn{flex:1;min-height:48px;border-radius:12px;background:var(--slot);font-weight:700;padding:0 14px}
+.btn.pri{background:var(--accent);color:#fff}
+.btn.del{color:var(--del)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.sm{flex:0 0 auto;min-height:40px;font-size:.88rem}
+/* formulario */
+.f{margin-top:14px}
+.f label{display:block;font-size:.8rem;color:var(--sub);font-weight:600;margin-bottom:6px}
+.inp{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px;border-radius:12px;background:var(--card);border:1px solid var(--border)}
+.inp:focus-within{border-color:var(--accent)}
+.inp input{flex:1;min-height:46px;outline:none}
+.inp .u{color:var(--sub);font-size:.88rem;white-space:nowrap}
+.inp.bad{border-color:var(--del)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.msg{font-size:.84rem;margin-top:6px;line-height:1.4}
+.msg.e{color:var(--del)}.msg.w{color:var(--warn)}.msg.i{color:var(--sub)}
+.sug{margin-top:6px;border:1px solid var(--border);border-radius:12px;background:var(--card);overflow:hidden;max-height:240px;overflow-y:auto}
+.sug button{display:flex;gap:10px;width:100%;text-align:left;padding:11px 12px;border-top:1px solid var(--border);min-height:44px}
+.sug button:first-child{border-top:none}
+.sug b{width:64px;flex-shrink:0}
+.sug span{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tot{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--border)}
+.tot div{display:flex;justify-content:space-between;padding:3px 0;font-size:.92rem}
+.tot div span{color:var(--sub)}
+.tot div b{font-weight:700}
+.auto{font-size:.75rem;color:var(--accent);font-weight:700;white-space:nowrap}
+/* listas */
+.srch{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;background:var(--card);border:1px solid var(--border);margin-top:12px}
+.srch input{flex:1;min-height:42px;outline:none}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px}
+.chips button{flex-shrink:0;min-height:36px;padding:0 12px;border-radius:10px;background:var(--slot);font-size:.84rem;font-weight:600;color:var(--sub)}
+.chips button.on{background:var(--accent);color:#fff}
+.mv{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 0;border-top:1px solid var(--border);min-height:56px}
+.mv:first-child{border-top:none}
+.mv .t{flex:1}
+.mv .t b{font-weight:600}
+.mv .t small{display:block;color:var(--sub);font-size:.8rem}
+.mv .r{text-align:right;white-space:nowrap;font-size:.92rem}
+.mv .r small{display:block;color:var(--sub);font-size:.8rem}
+.tag{font-size:.7rem;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--slot);color:var(--sub);margin-left:6px;vertical-align:2px}
+.tag.app{background:rgba(127,90,240,.18);color:#b9a5ff}
+.rl{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.rl span{display:inline-flex;align-items:center;gap:2px;min-height:36px;padding:0 4px 0 12px;border-radius:10px;background:var(--slot);font-weight:600;font-size:.88rem}
+.rl span button{width:32px;height:32px;color:var(--sub);font-size:1.1rem}
+textarea{width:100%;min-height:150px;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--border);font-family:ui-monospace,monospace;font-size:.84rem;outline:none;resize:vertical}
+textarea:focus{border-color:var(--accent)}
+.pv{margin-top:12px;font-size:.86rem}
+.pv div{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--border)}
+.pv div:first-child{border-top:none}
+.pv b{width:64px;flex-shrink:0}
+.pv span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub)}
+.pv i{font-style:normal;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:200;background:#1f1f25;border:1px solid var(--border);padding:12px 16px;border-radius:12px;font-size:.9rem;font-weight:600;display:flex;gap:8px;align-items:center;max-width:90vw}
+.toast i{width:8px;height:8px;border-radius:50%;background:var(--goal);flex-shrink:0}
+.note{font-size:.8rem;color:var(--sub);margin-top:24px;text-align:center}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div class="logo"><svg viewBox="0 0 120 120" width="30" height="30"><polyline points="34,82 54,62 66,72 84,46" fill="none" stroke="#ececf1" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="86" cy="42" r="7" fill="#7f5af0"/></svg></div>
+    <div class="chip"><small>CCL</small>$ 1.751</div>
+    <button class="ib" id="bAjustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <div class="panel"><div class="ph">Valor de la cartera</div><div class="big">u$s 15.044,20</div><div class="sub" style="font-size:.9rem">Pantalla principal sin cambios</div></div>
+  <p class="note">Prototipo con datos inventados.</p>
+</div>
+<button class="fab" id="bCargar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Cargar</button>
+
+<div class="ov" id="ov"><div class="sheet" role="dialog" aria-modal="true">
+  <div class="shh"><button class="x hidden" id="bAtras" aria-label="Atrás"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h2 id="tit"></h2><button class="x" id="bCerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="shb" id="cuerpo"></div>
+  <div class="shf hidden" id="pie"></div>
+</div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const n0=new Intl.NumberFormat('es-AR',{maximumFractionDigits:0});
+const n2=new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pes=v=>'$ '+n0.format(Math.round(v));
+const usd=v=>'u$s '+n2.format(v);
+const num=s=>{if(s==null)return NaN;s=String(s).trim().replace(/\$|u\$s|\s/g,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return Number(s)};
+const hoyISO=new Date().toISOString().slice(0,10);
+const fdate=iso=>{const[y,m,d]=iso.split('-');return d+'/'+m+'/'+y};
+const CCL=1751;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* datos inventados */
+let cat=[
+ ['AAPL','APPLE INC','Tecnología','United States',20,272],['ABEV','AMBEV','Consumo','Brazil',1,2.4],['ACN','ACCENTURE plc','Tecnología','Ireland',75,262],
+ ['ADP','AUTOMATIC DATA PROCESSING','Tecnología','United States',22,298],['AMZN','AMAZON.COM INC','Consumo','United States',144,226],['ASML','ASML HOLDING','Tecnología','Netherlands',146,1018],
+ ['BABA','ALIBABA','Consumo','China',9,154],['BKNG','BOOKING HOLDINGS','Consumo','United States',700,192],['DIS','WALT DISNEY CO','Comunicación','United States',12,113],
+ ['GOOGL','ALPHABET INC','Comunicación','United States',58,311],['KO','COCA-COLA','Consumo','United States',5,70],['MA','MASTERCARD','Finanzas','United States',33,566],
+ ['MELI','MERCADOLIBRE','Consumo','Argentina',120,2010],['META','META PLATFORMS','Comunicación','United States',24,668],['MSFT','MICROSOFT','Tecnología','United States',30,486],
+ ['NU','NU HOLDINGS','Finanzas','Brazil',2,16.8],['UL','UNILEVER','Consumo','United Kingdom',3,62],['UNH','UNITED HEALTH GROUP','Salud','United States',33,347],
+ ['UNP','UNION PACIFIC','Industria','United States',20,231],['V','VISA','Finanzas','United States',18,351]
+].map(([t,e,s,p,r,u])=>({t,e,s,p,r,u}));
+let mov=[
+ {id:1,f:'2025-10-09',op:'Compra',t:'BKNG',c:89,pr:7280,ccl:1480,co:3880,src:'x'},
+ {id:2,f:'2026-04-17',op:'Ratio',t:'BKNG',c:2136,rn:700,src:'x'},
+ {id:3,f:'2026-05-21',op:'Compra',t:'ADP',c:1,pr:54250,ccl:1485,co:325,src:'x'},
+ {id:4,f:'2026-09-15',op:'Dividendo',t:'UL',d:4,src:'x'},
+ {id:5,f:'2026-10-15',op:'Dividendo',t:'ADP',d:1.97,src:'x'},
+ {id:6,f:'2026-11-03',op:'Compra',t:'KO',c:20,pr:24300,ccl:1702,co:2916,src:'x'},
+ {id:7,f:'2026-12-02',op:'Venta',t:'DIS',c:5,pr:23100,ccl:1730,co:693,src:'x'},
+ {id:8,f:'2026-12-21',op:'Dividendo',t:'UL',d:3.94,src:'x'},
+ {id:9,f:'2026-12-22',op:'Compra',t:'MSFT',c:4,pr:28050,ccl:1748,co:673,src:'a'}
+];
+let tenencia={BKNG:2225,ADP:18,KO:60,DIS:30,MSFT:24,UL:24,AAPL:30,GOOGL:40,MELI:6,NU:110,V:12,MA:9,UNH:4,UNP:20,ACN:15,BABA:25,AMZN:60,ASML:5,META:12};
+let relleno=['AAPL','AMD','AVGO','BRK.B','CAT','COST','CSCO','DELL','DIA','F','FXI','GS','HD','HIMS','HOOD','IEUR','IWM','JD','JPM','KO','LLY','LMT','MDLZ','MO','MRNA','MU','NFLX','NKE','NOW','NVO','PFE','PLTR','QQQ','RACE','TSLA','UBER','WMT','WTI','XLF'];
+let comPct=1.2, tema='OLED';
+const totMov=609, totCat=426;
+const byT=t=>cat.find(c=>c.t===t);
+const precioCedear=c=>c.u/c.r*CCL;
+
+/* navegación de la hoja */
+let pila=[];
+function abrir(fn,...a){pila=[[fn,a]];$('#ov').classList.add('show');pintar()}
+function ir(fn,...a){pila.push([fn,a]);pintar()}
+function atras(){pila.pop();pila.length?pintar():cerrar()}
+function cerrar(){pila=[];$('#ov').classList.remove('show')}
+function pintar(){const[fn,a]=pila[pila.length-1];$('#bAtras').classList.toggle('hidden',pila.length<2);$('#pie').classList.add('hidden');$('#pie').innerHTML='';$('#cuerpo').scrollTop=0;fn(...a)}
+function hoja(t,html){$('#tit').textContent=t;$('#cuerpo').innerHTML=html}
+function pie(html){const p=$('#pie');p.innerHTML=html;p.classList.remove('hidden')}
+function toast(t){const d=document.createElement('div');d.className='toast';d.innerHTML='<i></i>'+esc(t);document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
+function guardado(t){toast(t+' · guardado y verificado')}
+$('#bAtras').onclick=atras;$('#bCerrar').onclick=cerrar;
+$('#bAjustes').onclick=()=>abrir(vAjustes);
+$('#bCargar').onclick=()=>abrir(vForm,null);
+
+/* AJUSTES */
+function fila(id,t,sub,v){return `<button class="row" data-go="${id}"><div class="t"><b>${t}</b>${sub?`<small>${sub}</small>`:''}</div>${v!=null?`<span class="v">${v}</span>`:''}<span class="gt">›</span></button>`}
+function vAjustes(){
+ hoja('Ajustes',`
+ <div class="sec">Datos</div><div class="grp">
+  ${fila('mov','Movimientos',null,n0.format(totMov+mov.filter(m=>m.src==='a').length))}
+  ${fila('cat','Catálogo',null,n0.format(totCat+cat.length-20))}
+  ${fila('rel','Relleno',null,relleno.length)}
+ </div>
+ <div class="sec">Carga</div><div class="grp">
+  <div class="row"><div class="t"><b>Comisión</b><small>Se aplica a compras y ventas nuevas</small></div><div class="inp" style="width:110px;min-height:40px"><input id="iCom" inputmode="decimal" value="${n2.format(comPct)}" style="min-height:38px;width:100%;text-align:right"><span class="u">%</span></div></div>
+ </div>
+ <div class="sec">Archivos</div><div class="grp">
+  ${fila('arch','Carpeta de datos','Inversiones (Syncthing)')}
+  ${fila('resp','Respaldo','Última copia: hoy 10:42')}
+  ${fila('imp','Importar desde Excel',null)}
+  <button class="row" id="bExp"><div class="t"><b>Exportar a Excel</b></div><span class="gt">›</span></button>
+ </div>
+ <div class="sec">Apariencia</div><div class="grp">
+  <div class="row"><div class="t"><b>Tema</b></div><div class="seg" style="width:180px"><button data-tema="Oscuro" class="${tema==='Oscuro'?'on':''}">Oscuro</button><button data-tema="OLED" class="${tema==='OLED'?'on':''}">OLED</button></div></div>
+ </div>
+ <div class="sec">Fuentes</div><div class="grp">
+  ${fila('x','Precios de hoy','DolarApi · Finnhub · data912','10:48')}
+  ${fila('x','Historial','28 de 28 papeles')}
+  ${fila('x','Cambios de ratio',null,'1')}
+ </div>
+ <div class="sec">App</div><div class="grp">
+  ${fila('x','Diagnóstico',null)}
+  <div class="row"><div class="t"><b>Versión</b></div><span class="v">0a1c98277de2</span></div>
+ </div>`);
+ $('#cuerpo').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const g=b.dataset.go;if(g==='mov')ir(vMovs);else if(g==='cat')ir(vCat);else if(g==='rel')ir(vRel);else if(g==='imp')ir(vImp);else if(g==='resp')ir(vResp);else if(g==='arch')ir(vArch);else toast('Sin cambios respecto de hoy')});
+ $('#cuerpo').querySelectorAll('[data-tema]').forEach(b=>b.onclick=()=>{tema=b.dataset.tema;document.documentElement.style.setProperty('--bg',tema==='OLED'?'#000':'#16161a');document.documentElement.style.setProperty('--card',tema==='OLED'?'#0e0e11':'#1d1d22');pintar()});
+ $('#iCom').onchange=e=>{const v=num(e.target.value);if(v>=0&&v<20){comPct=v;guardado('Comisión '+n2.format(v)+'%')}e.target.value=n2.format(comPct)};
+ $('#bExp').onclick=()=>toast('Se descargó inversiones-2026-12-24.xlsx');
+}
+
+/* FORMULARIO DE MOVIMIENTO */
+const OPS=['Compra','Venta','Dividendo','Ratio'];
+function vForm(m){
+ const ed=!!m;
+ const st=m?{...m}:{op:'Compra',f:hoyISO,t:'',c:'',pr:'',ccl:CCL,co:'',coAuto:true,d:'',rn:''};
+ if(ed){st.coAuto=false}
+ hoja(ed?'Editar movimiento':'Cargar movimiento',`
+  <div class="f"><div class="seg" id="sOp">${OPS.map(o=>`<button data-op="${o}" class="${st.op===o?'on':''}">${o}</button>`).join('')}</div></div>
+  <div id="campos"></div>`);
+ pie((ed?'<button class="btn del" id="bBorrar">Borrar</button>':'')+'<button class="btn pri" id="bGuardar">Guardar</button>');
+ $('#sOp').querySelectorAll('button').forEach(b=>b.onclick=()=>{st.op=b.dataset.op;$('#sOp').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));campos()});
+ if(ed)$('#bBorrar').onclick=()=>{if(confirm('¿Borrar este movimiento?')){mov=mov.filter(x=>x.id!==m.id);guardado('Movimiento borrado');atras()}};
+ $('#bGuardar').onclick=()=>{const r=refresh(true);if(r.err.length){const e=document.querySelector('#campos .bad input');e&&e.focus();return}
+   const o={id:ed?m.id:Date.now(),src:'a',f:st.f,op:st.op,t:st.t};
+   if(st.op==='Dividendo')o.d=num(st.d);else if(st.op==='Ratio'){o.c=num(st.c);o.rn=num(st.rn)}else{o.c=num(st.c);o.pr=num(st.pr);o.ccl=num(st.ccl);o.co=num(st.co)}
+   if(ed)mov=mov.map(x=>x.id===m.id?o:x);else mov.push(o);
+   if(st.op==='Ratio'){const c=byT(st.t);if(c&&o.rn)c.r=o.rn}
+   guardado(st.op==='Ratio'?'Cambio de ratio':st.op);ed?atras():cerrar()};
+ function campos(){
+  const c=byT(st.t);const esDiv=st.op==='Dividendo',esRat=st.op==='Ratio';
+  if(esRat&&c&&!st.rn)st.rn=c.r;
+  const F=(k,lab,id,val,attrs,pre,suf)=>`<div class="f"><label>${lab}</label><div class="inp" data-w="${k}">${pre?`<span class="u">${pre}</span>`:''}<input id="${id}" value="${esc(val)}" ${attrs||''}>${suf?`<span class="u">${suf}</span>`:''}</div></div>`;
+  let h=`<div class="f"><label>Papel</label><div class="inp" data-w="t"><input id="iT" autocomplete="off" autocapitalize="characters" placeholder="Ticker o empresa" value="${esc(st.t)}"></div><div id="sug"></div><div id="info"></div><div data-m="t"></div></div>
+  <div class="f"><label>Fecha</label><div class="inp" data-w="f"><input id="iF" type="date" value="${st.f}" max="${hoyISO}"></div><div data-m="f"></div></div>`;
+  if(esDiv)h+=F('d','Dividendo cobrado','iD',st.d,'inputmode="decimal"','u$s')+'<div data-m="d"></div>';
+  else if(esRat)h+=`<div class="two">${F('c','CEDEARs recibidos','iC',st.c,'inputmode="numeric"')}${F('rn','Ratio nuevo','iRn',st.rn,'inputmode="numeric"','',':1')}</div><div data-m="c"></div><div data-m="rn"></div>`;
+  else h+=`<div class="two">${F('c','Cantidad (CEDEARs)','iC',st.c,'inputmode="numeric"')}${F('pr','Precio por CEDEAR','iP',st.pr,'inputmode="decimal"','$')}</div><div data-m="c"></div><div data-m="pr"></div>
+   <div class="two">${F('ccl','CCL','iCcl',st.ccl===CCL?n0.format(CCL):st.ccl,'inputmode="decimal"','$')}<div class="f"><label>Comisión <span class="auto" id="auto">${n2.format(comPct)}%</span></label><div class="inp" data-w="co"><span class="u">$</span><input id="iCo" inputmode="decimal" value="${esc(st.co)}"></div></div></div><div data-m="ccl"></div><div data-m="co"></div>`;
+  h+='<div id="tot"></div><div data-m="g"></div>';
+  $('#campos').innerHTML=h;
+  const bind=(id,k)=>{const e=$(id);if(!e)return;e.addEventListener('input',()=>{st[k]=e.value;if(k==='co')st.coAuto=false;refresh(false)});e.addEventListener('blur',()=>refresh(false))};
+  bind('#iF','f');bind('#iC','c');bind('#iP','pr');bind('#iCcl','ccl');bind('#iCo','co');bind('#iD','d');bind('#iRn','rn');
+  const iT=$('#iT');iT.oninput=()=>{st.t=iT.value.toUpperCase();sug(iT.value);refresh(false)};
+  iT.onfocus=()=>sug(iT.value);
+  refresh(false);
+ }
+ function refresh(show){
+  const c=byT(st.t),esDiv=st.op==='Dividendo',esRat=st.op==='Ratio';
+  if(!esDiv&&!esRat&&st.coAuto){const mt=num(st.pr)*num(st.c);st.co=mt>0?n0.format(Math.round(mt*comPct/100)):'';const e=$('#iCo');if(e&&document.activeElement!==e)e.value=st.co}
+  const au=$('#auto');if(au)au.classList.toggle('hidden',!st.coAuto);
+  $('#info').innerHTML=c?`<div class="msg i">${esc(c.e)} · ratio ${n0.format(c.r)}:1 · tenés ${n0.format(tenencia[c.t]||0)} CEDEARs</div>`:'';
+  const r=validar(st,show);
+  document.querySelectorAll('#campos [data-m]').forEach(d=>{const k=d.dataset.m;d.innerHTML=(r.m[k]||[]).map(([cl,t])=>`<div class="msg ${cl}">${t}</div>`).join('')});
+  document.querySelectorAll('#campos [data-w]').forEach(d=>{const k=d.dataset.w;d.classList.toggle('bad',!!(r.m[k]&&r.m[k].some(x=>x[0]==='e')))});
+  let t='';
+  if(esRat&&c){const ant=tenencia[c.t]||0,rec=num(st.c)||0;t=`<div class="tot"><div><span>CEDEARs</span><b>${n0.format(ant)} → ${n0.format(ant+rec)}</b></div><div><span>Ratio</span><b>${n0.format(c.r)} → ${n0.format(num(st.rn)||c.r)}</b></div></div>`}
+  else if(!esDiv&&!esRat){const mt=num(st.pr)*num(st.c),co=num(st.co)||0,cl=num(st.ccl);if(mt>0&&cl>0){const tot=st.op==='Compra'?mt+co:mt-co;t=`<div class="tot"><div><span>Monto</span><b>${pes(mt)}</b></div><div><span>${st.op==='Compra'?'Total con comisión':'Neto de comisión'}</span><b>${pes(tot)}</b></div><div><span>En dólares</span><b>${usd(tot/cl)}</b></div></div>`}}
+  $('#tot').innerHTML=t;
+  return r;
+ }
+ function sug(q){q=q.trim().toLowerCase();const box=$('#sug');if(!q){box.innerHTML='';return}
+  const l=cat.filter(c=>c.t.toLowerCase().startsWith(q)||c.e.toLowerCase().includes(q)).slice(0,8);
+  box.innerHTML=l.length?`<div class="sug">${l.map(c=>`<button data-t="${c.t}"><b>${c.t}</b><span>${esc(c.e)}</span></button>`).join('')}</div>`:`<div class="msg e">No está en el catálogo. <button class="link" id="bAddCat" style="color:var(--accent);font-weight:700">Agregar papel</button></div>`;
+  box.querySelectorAll('[data-t]').forEach(b=>b.onmousedown=b.onclick=e=>{e.preventDefault();st.t=b.dataset.t;st.rn='';box.innerHTML='';campos()});
+  const a=$('#bAddCat');if(a)a.onclick=()=>ir(vPapel,null,q.toUpperCase());
+ }
+ campos();
+}
+function validar(st,show){
+ const m={},err=[];const add=(k,cl,t)=>{(m[k]=m[k]||[]).push([cl,t]);if(cl==='e')err.push(t)};
+ const c=byT(st.t);
+ if(!st.t){if(show)add('t','e','Elegí un papel del catálogo.')}else if(!c)add('t','e','No está en el catálogo.');
+ if(!st.f){if(show)add('f','e','Falta la fecha.')}else if(st.f>hoyISO)add('f','e','La fecha no puede ser futura.');
+ if(st.op==='Dividendo'){const d=num(st.d);if(isNaN(d)){if(show)add('d','e','Falta el monto.')}else if(d<=0)add('d','e','Tiene que ser mayor que cero.')}
+ else if(st.op==='Ratio'){const q=num(st.c),rn=num(st.rn);if(isNaN(q)){if(show)add('c','e','Faltan los CEDEARs recibidos.')}else if(q<=0||q%1)add('c','e','Tiene que ser un número entero mayor que cero.');
+  if(c&&!(tenencia[c.t]>0))add('c','e','No tenés este papel.');
+  if(isNaN(rn)||rn<=0){if(show)add('rn','e','Falta el ratio nuevo.')}}
+ else{const q=num(st.c),p=num(st.pr),cl=num(st.ccl),co=num(st.co);
+  if(isNaN(q)){if(show)add('c','e','Falta la cantidad.')}else if(q<=0||q%1)add('c','e','Tiene que ser un número entero mayor que cero.');
+  else if(st.op==='Venta'&&c&&q>(tenencia[c.t]||0))add('c','e','Tenés '+n0.format(tenencia[c.t]||0)+' CEDEARs: no podés vender más.');
+  if(isNaN(p)){if(show)add('pr','e','Falta el precio.')}else if(p<=0)add('pr','e','Tiene que ser mayor que cero.');
+  else if(c){const ref=precioCedear(c),dif=(p-ref)/ref;if(Math.abs(dif)>.15)add('pr','w','Se aleja '+(dif>0?'+':'')+n0.format(dif*100)+'% del precio actual ('+pes(ref)+'). ¿Es el papel correcto?')}
+  if(isNaN(cl)||cl<=0){if(show||st.ccl!=='')add('ccl','e','Falta el CCL.')}else if(Math.abs(cl-CCL)/CCL>.25&&st.f===hoyISO)add('ccl','w','Muy distinto del CCL de hoy ($ '+n0.format(CCL)+').');
+  if(!isNaN(co)&&co<0)add('co','e','No puede ser negativa.')}
+ if(c&&st.f){const dup=mov.find(x=>x.t===st.t&&x.f===st.f&&x.op===st.op&&(st.id==null||x.id!==st.id)&&(st.op==='Dividendo'?Math.abs(x.d-num(st.d))<.005:x.c===num(st.c)));if(dup)add('g','w','Ya hay un movimiento igual ese día. ¿Es un duplicado?')}
+ return{m,err};
+}
+
+/* MOVIMIENTOS */
+let fOp='Todas',fQ='';
+function vMovs(){
+ hoja('Movimientos',`<div class="srch"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--sub)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="iQ" placeholder="Buscar papel" value="${esc(fQ)}" autocapitalize="characters"></div>
+ <div class="chips" id="cOp">${['Todas',...OPS].map(o=>`<button data-o="${o}" class="${fOp===o?'on':''}">${o}</button>`).join('')}</div><div id="lst" style="margin-top:8px"></div>`);
+ pie('<button class="btn pri" id="bN">Cargar movimiento</button>');$('#bN').onclick=()=>ir(vForm,null);
+ const lst=()=>{const q=fQ.trim().toUpperCase();const l=mov.filter(m=>(fOp==='Todas'||m.op===fOp)&&(!q||m.t.includes(q)||(byT(m.t)||{e:''}).e.includes(q))).sort((a,b)=>b.f.localeCompare(a.f));
+  $('#lst').innerHTML=l.length?l.map(m=>{let r='';if(m.op==='Dividendo')r=`<span class="up">+${usd(m.d)}</span>`;else if(m.op==='Ratio')r=`+${n0.format(m.c)} CEDEARs<small>ratio ${n0.format(m.rn)}:1</small>`;else r=`${m.op==='Venta'?'−':'+'}${n0.format(m.c)} CEDEARs<small>${pes(m.pr*m.c)} · CCL ${n0.format(m.ccl)}</small>`;
+   return `<button class="mv" data-id="${m.id}"><div class="t"><b>${m.t}</b> <span class="sub">${m.op==='Ratio'?'Cambio de ratio':m.op}</span>${m.src==='a'?'':''}<small>${fdate(m.f)}</small></div><div class="r">${r}</div></button>`}).join('')+`<p class="note">Y ${n0.format(totMov-8)} movimientos más importados del Excel.</p>`:'<p class="note">Sin resultados.</p>';
+  $('#lst').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>ir(vForm,mov.find(m=>m.id==b.dataset.id)))};
+ $('#iQ').oninput=e=>{fQ=e.target.value;lst()};
+ $('#cOp').querySelectorAll('button').forEach(b=>b.onclick=()=>{fOp=b.dataset.o;$('#cOp').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));lst()});
+ lst();
+}
+
+/* CATÁLOGO */
+let cQ='';
+function vCat(){
+ hoja('Catálogo',`<div class="srch"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--sub)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="iQ" placeholder="Buscar ticker o empresa" value="${esc(cQ)}"></div><div id="lst" style="margin-top:8px"></div>`);
+ pie('<button class="btn" id="bPeg">Pegar varios</button><button class="btn pri" id="bN">Agregar papel</button>');
+ $('#bN').onclick=()=>ir(vPapel,null,'');$('#bPeg').onclick=()=>ir(vPegarCat);
+ const lst=()=>{const q=cQ.trim().toLowerCase();const l=cat.filter(c=>!q||c.t.toLowerCase().includes(q)||c.e.toLowerCase().includes(q)).sort((a,b)=>a.t.localeCompare(b.t));
+  $('#lst').innerHTML=l.map(c=>`<button class="mv" data-t="${c.t}"><div class="t"><b>${c.t}</b><small>${esc(c.e)} · ${esc(c.s)} · ${esc(c.p)}</small></div><div class="r">${n0.format(c.r)}:1</div></button>`).join('')+(q?'':`<p class="note">Y ${n0.format(totCat-20)} papeles más.</p>`);
+  $('#lst').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>ir(vPapel,byT(b.dataset.t)))};
+ $('#iQ').oninput=e=>{cQ=e.target.value;lst()};lst();
+}
+const SECT0=['Comunicación','Consumo','Energía','ETF','Finanzas','Industria','Materiales','Salud','Tecnología','Utilities'];
+const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const PAISES=[['United States','Estados Unidos','EE.UU.','EEUU','USA','US','EUA'],['United Kingdom','Reino Unido','UK','Inglaterra','Gran Bretaña'],['China'],['Hong Kong'],['Taiwan','Taiwán'],['Japan','Japón'],['South Korea','Corea del Sur','Korea','Corea'],['India'],['Singapore','Singapur'],['Indonesia'],['Kazakhstan','Kazajistán'],['Israel'],['Turkey','Turquía'],['Saudi Arabia','Arabia Saudita'],['United Arab Emirates','Emiratos Árabes Unidos','EAU'],['Brazil','Brasil'],['Argentina'],['Mexico','México'],['Chile'],['Colombia'],['Peru','Perú'],['Uruguay'],['Panama','Panamá'],['Puerto Rico'],['Canada','Canadá'],['Bermuda','Bermudas'],['Cayman Islands','Islas Caimán'],['Germany','Alemania'],['France','Francia'],['Netherlands','Países Bajos','Holanda'],['Ireland','Irlanda'],['Switzerland','Suiza'],['Spain','España'],['Italy','Italia'],['Belgium','Bélgica'],['Luxembourg','Luxemburgo'],['Sweden','Suecia'],['Denmark','Dinamarca'],['Norway','Noruega'],['Finland','Finlandia'],['Austria'],['Portugal'],['Greece','Grecia'],['Poland','Polonia'],['Jersey'],['Russia','Rusia'],['South Africa','Sudáfrica'],['Australia'],['New Zealand','Nueva Zelanda'],['Global'],['Emerging Markets','Mercados emergentes'],['Europe','Europa'],['Latin America','Latinoamérica']];
+const paisDe=x=>{const k=norm(x);if(!k)return null;const p=PAISES.find(a=>a.some(n=>norm(n)===k));return p?p[0]:null};
+const sectores=()=>{const m=new Map();[...SECT0,...cat.map(c=>c.s)].forEach(x=>{if(x&&!m.has(norm(x)))m.set(norm(x),x)});return[...m.values()].sort((a,b)=>a.localeCompare(b,'es'))};
+const sectorDe=x=>sectores().find(s=>norm(s)===norm(x))||null;
+
+/* selector propio (sector / país) */
+function vElegir(titulo,ops,actual,alElegir,nuevo){
+ hoja(titulo,`<div class="srch"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--sub)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="iQ" placeholder="Buscar"></div><div id="lst" style="margin-top:8px"></div>`);
+ const lst=()=>{const q=norm($('#iQ').value);const l=ops.filter(o=>!q||o.k.some(k=>norm(k).includes(q)));
+  let h=(o=>o.grupo?`<div class="sec">${o.grupo}</div>`:'');let prev=null;
+  $('#lst').innerHTML=l.map(o=>{const g=o.g!==prev?(prev=o.g,o.g?`<div class="sec">${o.g}</div>`:''):'';return g+`<button class="mv" data-v="${esc(o.v)}"><div class="t"><b>${esc(o.v)}</b>${o.alt?`<small>${esc(o.alt)}</small>`:''}</div><div class="r">${norm(o.v)===norm(actual)?'<span style="color:var(--accent);font-weight:700">✓</span>':''}</div></button>`}).join('')
+   +(nuevo&&$('#iQ').value.trim()&&!l.some(o=>norm(o.v)===q)?`<button class="mv" id="bNuevo"><div class="t"><b style="color:var(--accent)">Agregar «${esc($('#iQ').value.trim())}»</b><small>Sector nuevo</small></div></button>`:'')
+   +(!l.length&&!nuevo?'<p class="note">Sin resultados. Probá con el nombre en inglés o en español.</p>':'');
+  $('#lst').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{alElegir(b.dataset.v);atras()});
+  const bn=$('#bNuevo');if(bn)bn.onclick=()=>{const v=$('#iQ').value.trim();alElegir(v.charAt(0).toUpperCase()+v.slice(1));atras()}};
+ $('#iQ').oninput=lst;lst();
+}
+function elegirPais(st){const usados=new Set(cat.map(c=>paisDe(c.p)).filter(Boolean));
+ const ops=[...PAISES.filter(p=>usados.has(p[0])).map(p=>({v:p[0],alt:p.slice(1,3).join(' · '),k:p,g:'En tu catálogo'})),...PAISES.filter(p=>!usados.has(p[0])).map(p=>({v:p[0],alt:p.slice(1,3).join(' · '),k:p,g:'Todos'}))];
+ ir(vElegir,'País',ops,st.p,v=>st.p=v,false)}
+function elegirSector(st){const cnt={};cat.forEach(c=>{const s=sectorDe(c.s);if(s)cnt[s]=(cnt[s]||0)+1});
+ ir(vElegir,'Sector',sectores().map(s=>({v:s,alt:cnt[s]?cnt[s]+' papeles':'',k:[s]})),st.s,v=>st.s=sectorDe(v)||v,true)}
+function vPapel(c,pre,st){
+ const ed=!!c;if(!st){st=c?{...c,p:paisDe(c.p)||c.p}:{t:pre||'',e:'',s:'',p:'',r:''};pila[pila.length-1][1][2]=st}
+ const usado=ed&&(mov.some(m=>m.t===c.t)||tenencia[c.t]);
+ const pv=st.p&&!paisDe(st.p);
+ const sel=(id,lab,val,ph,bad)=>`<div class="f"><label>${lab}</label><button class="inp${bad?' bad':''}" id="${id}" style="width:100%;text-align:left"><span style="flex:1;${val?'':'color:var(--sub)'}">${esc(val||ph)}</span><span class="gt" style="color:var(--sub)">›</span></button></div>`;
+ hoja(ed?c.t:'Agregar papel',`<div class="f"><label>Ticker (EE.UU.)</label><div class="inp"><input id="pT" value="${esc(st.t)}" autocapitalize="characters" ${usado?'disabled':''}></div>${usado?'<div class="msg i">Tiene movimientos: el ticker no se puede cambiar.</div>':''}<div id="eT"></div></div>
+ <div class="f"><label>Empresa</label><div class="inp"><input id="pE" value="${esc(st.e)}"></div></div>
+ <div class="two">${sel('pS','Sector',st.s,'Elegir')}${sel('pP','País',st.p,'Elegir',pv)}</div>
+ ${pv?`<div class="msg e">«${esc(st.p)}» no es un país reconocido. Elegilo de la lista.</div>`:''}<div id="eSP"></div>
+ <div class="f"><label>Ratio</label><div class="inp"><input id="pR" inputmode="numeric" value="${esc(st.r)}"><span class="u">:1</span></div>${ed?'<div class="msg i">Si el ratio cambió y recibiste CEDEARs, cargalo como «Cambio de ratio» en Movimientos.</div>':''}<div id="eR"></div></div>`);
+ ['pT','pE','pR'].forEach(id=>$('#'+id).oninput=e=>{st[{pT:'t',pE:'e',pR:'r'}[id]]=e.target.value});
+ $('#pS').onclick=()=>elegirSector(st);$('#pP').onclick=()=>elegirPais(st);
+ pie((ed?`<button class="btn del" id="bB" ${usado?'disabled':''}>Borrar</button>`:'')+'<button class="btn pri" id="bG">Guardar</button>');
+ $('#bG').onclick=()=>{const t=String(st.t).trim().toUpperCase(),r=num(st.r);let ok=true;
+  $('#eT').innerHTML='';$('#eR').innerHTML='';$('#eSP').innerHTML='';
+  if(!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t)){$('#eT').innerHTML='<div class="msg e">Ticker no válido.</div>';ok=false}
+  else if(!ed&&byT(t)){$('#eT').innerHTML='<div class="msg e">Ya está en el catálogo.</div>';ok=false}
+  if(!st.s||!paisDe(st.p)){$('#eSP').innerHTML='<div class="msg e">Elegí sector y país.</div>';ok=false}
+  if(!(r>0)){$('#eR').innerHTML='<div class="msg e">Falta el ratio.</div>';ok=false}
+  if(!ok)return;
+  const o={t,e:String(st.e).trim()||t,s:st.s,p:paisDe(st.p),r,u:ed?c.u:100};
+  if(ed)cat=cat.map(x=>x.t===c.t?o:x);else cat.push(o);guardado('Papel '+t);atras()};
+ if(ed&&!usado)$('#bB').onclick=()=>{if(confirm('¿Borrar '+c.t+' del catálogo?')){cat=cat.filter(x=>x.t!==c.t);guardado('Papel borrado');atras()}};
+}
+function vPegarCat(){
+ hoja('Pegar papeles',`<div class="f"><label>Una fila por papel: Ticker, Empresa, Sector, País, Ratio</label><textarea id="ta" placeholder="RDDT	REDDIT INC	Comunicación	United States	10:1&#10;ARM	ARM HOLDINGS	Tecnología	United Kingdom	20:1"></textarea></div><div class="pv" id="pv"></div>`);
+ pie('<button class="btn pri" id="bG" disabled>Agregar</button>');
+ let ok=[];
+ $('#ta').oninput=()=>{ok=[];const rows=$('#ta').value.split('\n').map(l=>l.trim()).filter(Boolean);
+  $('#pv').innerHTML=rows.map(l=>{const p=l.split(/\t|;|,(?=\s*\S)/).map(x=>x.trim());const t=(p[0]||'').toUpperCase(),r=num(String(p[4]||'').split(':')[0]);let e='';
+   const pa=paisDe(p[3]),se=sectorDe(p[2]);let w='';
+   if(!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t))e='Ticker no válido';else if(byT(t))e='Ya está';else if(ok.some(x=>x.t===t))e='Repetido';else if(!(r>0))e='Falta el ratio';else if(!pa)e='País no reconocido';else if(!p[2])e='Falta el sector';else if(!se)w='Sector nuevo';
+   if(!e)ok.push({t,e:p[1]||t,s:se||p[2],p:pa,r,u:100});
+   return `<div><b>${esc(t||'—')}</b><span>${esc(p[1]||'')}</span><i class="${e?'down':(w?'':'up')}" ${w?'style="color:var(--warn)"':''}>${e||w||n0.format(r)+':1'}</i></div>`}).join('');
+  const b=$('#bG');b.disabled=!ok.length;b.textContent=ok.length?'Agregar '+ok.length:'Agregar'};
+ $('#bG').onclick=()=>{cat.push(...ok);guardado(ok.length+' papeles');atras()};
+}
+
+/* RELLENO */
+function vRel(){
+ hoja('Relleno',`<div class="f"><div class="inp"><input id="rI" placeholder="Agregar ticker" autocapitalize="characters"><button class="btn sm" id="rA">Agregar</button></div><div id="rE"></div></div><div class="rl" id="rl"></div>`);
+ pie('<button class="btn" id="bPeg">Pegar varios</button>');
+ const pint=()=>{$('#rl').innerHTML=[...relleno].sort().map(t=>`<span>${t}<button data-q="${t}" aria-label="Quitar ${t}">×</button></span>`).join('');
+  $('#rl').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{relleno=relleno.filter(x=>x!==b.dataset.q);guardado(b.dataset.q+' quitado');pint()})};
+ const agr=v=>{const l=v.toUpperCase().split(/[\s,;]+/).filter(Boolean);let bad=[];l.forEach(t=>{if(!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t))bad.push(t);else if(!relleno.includes(t))relleno.push(t)});return bad};
+ $('#rA').onclick=()=>{const bad=agr($('#rI').value);$('#rE').innerHTML=bad.length?`<div class="msg e">No válido: ${esc(bad.join(', '))}</div>`:'';if(!bad.length){$('#rI').value='';guardado('Relleno')}pint()};
+ $('#bPeg').onclick=()=>ir(()=>{hoja('Pegar relleno',`<div class="f"><label>Tickers separados por espacio, coma o renglón</label><textarea id="ta"></textarea></div><div id="pe"></div>`);
+  pie('<button class="btn pri" id="bG">Agregar</button>');$('#bG').onclick=()=>{const bad=agr($('#ta').value);if(bad.length){$('#pe').innerHTML=`<div class="msg e">No válido: ${esc(bad.join(', '))}</div>`}else{guardado('Relleno');atras()}}});
+ pint();
+}
+
+/* ARCHIVOS */
+function vArch(){hoja('Carpeta de datos',`<div class="sec">Carpeta</div><div class="grp"><div class="row"><div class="t"><b>Inversiones</b><small>Permiso de lectura y escritura</small></div></div></div>
+ <div class="sec">Archivos</div><div class="grp">${['movimientos.csv','catalogo.csv','relleno.csv','ajustes.csv'].map(f=>`<div class="row"><div class="t"><b>${f}</b><small>Verificado hoy 10:42</small></div></div>`).join('')}</div>`);
+ pie('<button class="btn" id="bC">Elegir otra carpeta</button>');$('#bC').onclick=()=>toast('Se abriría el selector de carpeta')}
+function vResp(){hoja('Respaldo',`<div class="sec">Copias</div><div class="grp">${['hoy 10:42','hoy 09:15','23/12/2026 18:30'].map((t,i)=>`<button class="row" data-i="${i}"><div class="t"><b>${t}</b><small>Antes de guardar: ${['Compra MSFT','Relleno','Papel RDDT'][i]}</small></div><span class="v">Restaurar</span></button>`).join('')}</div>`);
+ $('#cuerpo').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{if(confirm('¿Volver a la copia de '+b.querySelector('b').textContent+'? Se pierde lo cargado después.'))guardado('Copia restaurada')})}
+function vImp(){hoja('Importar desde Excel',`<div class="grp" style="margin-top:14px"><div class="row"><div class="t"><b>0 - TRACKER - 21_12_26 - test.xlsx</b><small>Leído hoy 10:40</small></div></div></div>
+ <div class="tot"><div><span>Movimientos</span><b>609</b></div><div><span>Papeles del catálogo</span><b>426</b></div><div><span>Relleno</span><b>39</b></div><div><span>Descartados</span><b>0</b></div></div>
+ <div class="msg w" style="margin-top:12px">Reemplaza los datos de la app. Antes se guarda una copia de respaldo.</div>`);
+ pie('<button class="btn" id="bE">Elegir otro Excel</button><button class="btn pri" id="bI">Importar</button>');$('#bE').onclick=()=>toast('Se abriría el selector de archivo');$('#bI').onclick=()=>{if(confirm('¿Importar y reemplazar los datos de la app?')){guardado('Importación');atras()}}}
+</script>
+</body>
+</html>

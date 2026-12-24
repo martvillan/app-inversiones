@@ -23,9 +23,9 @@
           <div class="seg cur" id="moneda" aria-label="Moneda">
             <button type="button" data-moneda="USD">u$s</button><button type="button" data-moneda="ARS">$</button>
           </div>
-          <button type="button" class="icono" id="btn-archivo" aria-label="Archivo y fuentes">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V8h4.5"></path></svg>
-            <span class="punto" id="punto-archivo" hidden></span>
+          <button type="button" class="icono" id="btn-ajustes" aria-label="Ajustes">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
+            <span class="punto" id="punto-ajustes" hidden></span>
           </button>
         </div>
         <div class="seg" id="pestanas">
@@ -141,71 +141,107 @@
     <div class="ov" id="ov">
       <div class="sheet" id="sheet" role="dialog" aria-modal="true">
         <div class="grab"></div>
-        <div id="hoja-archivo" hidden>
-          <div class="sh">
-            <span class="nm"><b>Archivo y fuentes</b></span>
-            <button class="x" type="button" data-cerrar="1" aria-label="Cerrar">✕</button>
+        <!-- Ajustes: una página por nivel (ver src/ui/hoja.ts); el encabezado lo agrega la app. -->
+        <div id="hoja-ajustes" hidden>
+          <div data-pag="ajustes" data-titulo="Ajustes" hidden>
+            <div class="sec">Datos</div>
+            <div class="grp">
+              <button type="button" class="row" data-ir="movimientos"><span class="t"><b>Movimientos</b><small id="fila-movimientos"></small></span><span class="gt">›</span></button>
+              <button type="button" class="row" data-ir="catalogo"><span class="t"><b>Catálogo</b><small id="fila-catalogo"></small></span><span class="gt">›</span></button>
+              <button type="button" class="row" data-ir="relleno"><span class="t"><b>Relleno</b><small id="fila-relleno"></small></span><span class="gt">›</span></button>
+            </div>
+            <div class="sec">Archivos</div>
+            <div class="grp">
+              <button type="button" class="row" data-ir="planilla"><span class="t"><b>Planilla</b><small id="fila-planilla"></small></span><span class="punto" id="punto-planilla" hidden></span><span class="gt">›</span></button>
+            </div>
+            <div class="sec">Apariencia</div>
+            <div class="grp">
+              <div class="row">
+                <span class="t"><b>Tema</b></span>
+                <div class="seg fijo" id="tema" aria-label="Tema">
+                  <button type="button" data-tema="oscuro">Oscuro</button><button type="button" data-tema="oled">OLED</button>
+                </div>
+              </div>
+            </div>
+            <div class="sec">Fuentes</div>
+            <div class="grp">
+              <button type="button" class="row" data-ir="precios"><span class="t"><b>Precios de hoy</b><small id="fila-precios"></small></span><span class="punto" id="punto-precios" hidden></span><span class="gt">›</span></button>
+              <button type="button" class="row" data-ir="historial"><span class="t"><b>Historial</b><small id="fila-historial"></small></span><span class="punto" id="punto-historial" hidden></span><span class="gt">›</span></button>
+              <button type="button" class="row" data-ir="ratios"><span class="t"><b>Cambios de ratio</b><small id="fila-ratios"></small></span><span class="punto" id="punto-ratios" hidden></span><span class="gt">›</span></button>
+            </div>
+            <div class="sec">App</div>
+            <div class="grp">
+              <button type="button" class="row" data-ir="diagnostico"><span class="t"><b>Diagnóstico</b><small id="fila-diagnostico"></small></span><span class="gt">›</span></button>
+              <div class="row"><span class="t"><b>Versión</b></span><span class="v" id="version-app">—</span></div>
+            </div>
+            <p class="cap" id="pie-app"></p>
           </div>
 
-          <div class="sec">Planilla</div>
-          <p id="archivo-aviso-navegador" class="cap aviso" hidden>En este navegador hay que elegir el archivo cada vez.</p>
-          <div id="archivo-info"></div>
-          <p id="archivo-mensaje" class="mensaje"></p>
-          <details id="diagnostico" class="control" hidden>
-            <summary>Diagnóstico <span class="cap">(no incluye datos de la planilla)</span></summary>
-            <pre id="diagnostico-texto"></pre>
-            <button id="btn-copiar-diagnostico" type="button" class="boton secundario">Copiar diagnóstico</button>
-            <span id="diagnostico-copiado" class="cap"></span>
-          </details>
-          <input id="input-archivo" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
-          <div class="botones">
-            <button id="btn-elegir" type="button" class="boton">Elegir archivo</button>
-            <button id="btn-permitir-hoja" type="button" class="boton" hidden>Permitir acceso</button>
-            <button id="btn-releer" type="button" class="boton secundario" hidden>Volver a leer</button>
-          </div>
-
-          <div id="errores" hidden>
-            <div class="sec">Errores en la planilla</div>
-            <div class="scroll"><table id="tabla-errores"></table></div>
-          </div>
-          <div id="advertencias" hidden>
-            <div class="sec">Avisos</div>
-            <div id="lista-advertencias"></div>
-          </div>
-          <details id="control" class="control" hidden>
-            <summary class="sec">Control de movimientos <span id="control-resumen"></span></summary>
+          <div data-pag="movimientos" data-titulo="Movimientos" hidden>
             <p class="cap">Cada fila de la hoja de movimientos, sin montos: si se usa o se descarta, y por qué.</p>
-            <div class="scroll"><table id="tabla-control"></table></div>
-          </details>
-          <div id="ratios" hidden>
-            <div class="sec">Cambios de ratio</div>
-            <p class="cap">Cada compra a cero (con tenencia previa) y los splits en EE.UU. según Tiingo. Ratio viejo calculado = ratio nuevo × CEDEARs antes ÷ después × split.</p>
-            <div class="scroll"><table id="tabla-ratios"></table></div>
-            <div id="ratios-avisos"></div>
+            <p id="control-resumen"></p>
+            <div id="control" class="scroll"><table id="tabla-control"></table></div>
           </div>
-          <p class="cap" id="relleno-info"></p>
-          <p class="cap tickers" id="relleno-lista"></p>
 
-          <div class="sec">Precios de hoy</div>
-          <div id="precios-ccl"></div>
-          <div id="precios-info"></div>
-          <div id="precios-errores"></div>
-          <div class="botones"><button id="btn-precios" type="button" class="boton secundario">Actualizar precios</button></div>
+          <div data-pag="catalogo" data-titulo="Catálogo" hidden>
+            <p class="cap" id="catalogo-info"></p>
+            <div class="scroll"><table id="tabla-catalogo"></table></div>
+          </div>
 
-          <div class="sec">Historial</div>
-          <div id="historial-estado"></div>
-          <div id="ccl-historial-estado"></div>
+          <div data-pag="relleno" data-titulo="Relleno" hidden>
+            <p class="cap" id="relleno-info"></p>
+            <p class="cap tickers" id="relleno-lista"></p>
+          </div>
 
-          <div class="sec">Configuración</div>
-          <div class="ajuste">
-            <span>Tema</span>
-            <div class="seg fijo" id="tema" aria-label="Tema">
-              <button type="button" data-tema="oscuro">Oscuro</button><button type="button" data-tema="oled">OLED</button>
+          <div data-pag="planilla" data-titulo="Planilla" hidden>
+            <p id="archivo-aviso-navegador" class="cap aviso" hidden>En este navegador hay que elegir el archivo cada vez.</p>
+            <div id="archivo-info"></div>
+            <p id="archivo-mensaje" class="mensaje"></p>
+            <button type="button" class="enlace" id="btn-ver-diagnostico" data-ir="diagnostico" hidden>Ver diagnóstico ›</button>
+            <input id="input-archivo" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+            <div class="botones">
+              <button id="btn-elegir" type="button" class="boton">Elegir archivo</button>
+              <button id="btn-permitir-hoja" type="button" class="boton" hidden>Permitir acceso</button>
+              <button id="btn-releer" type="button" class="boton secundario" hidden>Volver a leer</button>
+            </div>
+            <div id="errores" hidden>
+              <div class="sec">Errores en la planilla</div>
+              <div class="scroll"><table id="tabla-errores"></table></div>
+            </div>
+            <div id="advertencias" hidden>
+              <div class="sec">Avisos</div>
+              <div id="lista-advertencias"></div>
             </div>
           </div>
 
-          <div class="sec">App</div>
-          <p class="cap" id="pie-app"></p>
+          <div data-pag="precios" data-titulo="Precios de hoy" hidden>
+            <div id="precios-ccl"></div>
+            <div id="precios-info"></div>
+            <div id="precios-errores"></div>
+            <div class="botones"><button id="btn-precios" type="button" class="boton secundario">Actualizar precios</button></div>
+          </div>
+
+          <div data-pag="historial" data-titulo="Historial" hidden>
+            <div id="historial-estado"></div>
+            <div id="ccl-historial-estado"></div>
+          </div>
+
+          <div data-pag="ratios" data-titulo="Cambios de ratio" hidden>
+            <p class="cap">Cada compra a cero (con tenencia previa) y los splits en EE.UU. según Tiingo. Ratio viejo calculado = ratio nuevo × CEDEARs antes ÷ después × split.</p>
+            <p id="ratios-vacio" hidden>Sin cambios de ratio ni splits.</p>
+            <div class="scroll"><table id="tabla-ratios"></table></div>
+            <div id="ratios-avisos"></div>
+          </div>
+
+          <div data-pag="diagnostico" data-titulo="Diagnóstico" hidden>
+            <p class="cap">Datos técnicos de la última lectura de la planilla, para revisar un problema. No incluye datos de la planilla.</p>
+            <p id="diagnostico-vacio">No hay diagnóstico: aparece cuando la lectura falla o usa el lector de respaldo.</p>
+            <div id="diagnostico" hidden>
+              <pre id="diagnostico-texto"></pre>
+              <button id="btn-copiar-diagnostico" type="button" class="boton secundario">Copiar diagnóstico</button>
+              <span id="diagnostico-copiado" class="cap"></span>
+            </div>
+          </div>
         </div>
         <div id="hoja-dinamica"></div>
       </div>
