@@ -154,15 +154,33 @@ describe('tenencia y validación', () => {
     // El mismo movimiento editado no es duplicado de sí mismo.
     expect(textos(validar(borrador({ id: 'm0004', operacion: 'Dividendo', fecha: '2026-03-20', dividendo: '1,5' }), ctx, true))).toEqual([])
   })
-  it('ratio: necesita tenencia, CEDEARs enteros y ratio nuevo', () => {
+  it('split o cambio de ratio: necesita tenencia; los cuatro casos sin aviso; split implícito raro, aviso', () => {
     expect(textos(validar(borrador({ operacion: 'Ratio', ticker: 'AAPL', cantidad: '3', ratioNuevo: '40' }), ctx, true))).toEqual([
-      'error cantidad: Al 15/06/2026 no tenés CEDEARs de AAPL: un cambio de ratio necesita tenencia.',
+      'error cantidad: Al 15/06/2026 no tenés CEDEARs de AAPL: un split o cambio de ratio necesita tenencia.',
     ])
     expect(validar(borrador({ operacion: 'Ratio', cantidad: '6', ratioNuevo: '10' }), ctx, true).mov).toMatchObject({ cantidad: 6, ratioNuevo: 10, precio: null })
-    // Aviso si el ratio nuevo no coincide con los CEDEARs recibidos (6 sobre 6: de 5:1 a 10:1).
+    // KO: 6 CEDEARs a 5:1. (1) split 2:1 en EE.UU., 6 más y el ratio igual; (2) cambio de ratio a 10:1 con 6 más;
+    // (3) split 2:1 y el ratio a 2,5:1 sin CEDEARs; (4) reverse split 1:2, 3 menos y el ratio igual.
+    for (const [cantidad, ratioNuevo] of [['6', '5'], ['6', '10'], ['0', '2,5'], ['-3', '5']]) {
+      const r = validar(borrador({ operacion: 'Ratio', cantidad, ratioNuevo }), ctx, true)
+      expect(textos(r)).toEqual([])
+      expect(r.mov?.cantidad).toBe(Number(cantidad))
+    }
+    // Un split implícito que no es n:1 ni 1:n: aviso.
     expect(textos(validar(borrador({ operacion: 'Ratio', cantidad: '6', ratioNuevo: '7' }), ctx, true))).toEqual([
-      'aviso ratioNuevo: Con 6 CEDEARs recibidos sobre 6, el ratio pasaría de 5:1 a 10:1. ¿Es correcto?',
+      'aviso ratioNuevo: Con 6 → 12 CEDEARs y el ratio de 5:1 a 7:1, en EE.UU. sería un split 1,4286:1. ¿Son correctos los CEDEARs recibidos y el ratio nuevo?',
     ])
+    expect(textos(validar(borrador({ operacion: 'Ratio', cantidad: '1,5', ratioNuevo: '5' }), ctx, true))).toEqual(['error cantidad: Tiene que ser un número entero (positivo, 0 o negativo).'])
+  })
+  it('reverse split: no puede dejar la tenencia en cero ni dejar sin tenencia una venta posterior', () => {
+    expect(textos(validar(borrador({ operacion: 'Ratio', cantidad: '-6', ratioNuevo: '5' }), ctx, true))).toEqual([
+      'error cantidad: Al 15/06/2026 tenés 6 CEDEARs de KO: un reverse split tiene que dejar al menos 1 (te quedarían 0).',
+    ])
+    // El 01/02 hay 10; un reverse split de 10 a 2 deja sin tenencia la venta de 4 del 01/03.
+    expect(textos(validar(borrador({ operacion: 'Ratio', fecha: '2026-02-01', cantidad: '-8', ratioNuevo: '5' }), ctx, true))).toEqual([
+      'error general: Con este cambio, la venta de KO del 01/03/2026 (4 CEDEARs) supera la tenencia de ese día (2).',
+    ])
+    expect(textos(validar(borrador({ operacion: 'Ratio', fecha: '2026-02-01', cantidad: '-5', ratioNuevo: '5' }), ctx, true))).toEqual([])
   })
 })
 
@@ -210,5 +228,21 @@ describe('archivos que se escriben', () => {
   })
   it('comisión en ajustes.csv, sin tocar las otras filas', () => {
     expect(filas(ajustesConComision(l, 0.65))).toEqual([['comision_pct', '0,65'], ['otra', 'x']])
+  })
+})
+
+describe('ratio del catálogo al borrar un split', () => {
+  // KO: 6 CEDEARs; un split 2:1 en EE.UU. con 6 CEDEARs más y el ratio igual (5:1), como BKNG.
+  const l = lectura([...MOV, ['m0007', '01/05/2026', 'Ratio', 'KO', '6', '', '', '', '', '5']])
+  it('con el split de Tiingo de esa fecha, el ratio vuelve al de antes (5:1, no cambia)', () => {
+    const ctx = { ...contexto(l), splitEn: () => 2 }
+    expect(ratioCatalogoTras(ctx, { borrar: 'm0007' })).toEqual([])
+  })
+  it('sin splits conocidos, como antes: ratio × CEDEARs antes ÷ después', () => {
+    expect(ratioCatalogoTras(contexto(l), { borrar: 'm0007' })).toEqual([{ ticker: 'KO', antes: 5, despues: 2.5 }])
+  })
+  it('split sin CEDEARs (0): con el split de Tiingo vuelve al ratio anterior', () => {
+    const l0 = lectura([...MOV, ['m0007', '01/05/2026', 'Ratio', 'KO', '0', '', '', '', '', '2,5']], CAT.map((c) => (c[0] === 'KO' ? [...c.slice(0, 4), '2,5'] : c)))
+    expect(ratioCatalogoTras({ ...contexto(l0), splitEn: () => 2 }, { borrar: 'm0007' })).toEqual([{ ticker: 'KO', antes: 2.5, despues: 5 }])
   })
 })

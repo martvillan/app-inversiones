@@ -12,6 +12,8 @@ export interface Mov {
   comisionARS: number
   ccl: number
   montoUSD: number
+  /** Split o cambio de ratio (operación «Ratio»): la cantidad puede ser 0 o negativa. */
+  ratio?: boolean
 }
 
 export interface Fuentes {
@@ -115,7 +117,8 @@ export function recorrer(movs: readonly Mov[], hasta: string, f: Fuentes): Recor
     p.movimientos.push(m)
     if (m.operacion === 'Compra') {
       const c = (m.montoARS + m.comisionARS) / m.ccl
-      p.cantidad += m.cantidad
+      // Un reverse split resta CEDEARs (nunca por debajo de cero).
+      p.cantidad = Math.max(0, p.cantidad + m.cantidad)
       p.costo += c
       p.invertido += c
       p.compras += c

@@ -1,13 +1,14 @@
 import './estilos.css'
 import * as archivo from './archivo'
 import * as carpetaApp from './datos/carpeta'
+import { exportarXlsx, nombreExportacion } from './datos/exportar'
 import { decodificar, leerCSV, textoProblema } from './datos/csv'
 import { sectores } from './datos/catalogo'
 import { ARCHIVOS, COMISION_INICIAL, importarPlanilla, leerTablas, textoArchivo, type LecturaTablas, type NombreArchivo } from './datos/tablas'
 import type { LecturaGuardada } from './archivo'
 import { ajustesConComision, archivosTras, erroresAlBorrar, leerNumeroForm, numeroForm, ratioCatalogoTras, tenenciaEn, type CambioRatioCatalogo, type ContextoCarga, type PapelCarga } from './datos/movimientos'
 import type { MovApp } from './datos/tablas'
-import { formularioMovimiento, iniciarListaMovimientos, invalidarLista, pintarListaMovimientos, resumenMov, type EntornoCarga } from './ui/carga'
+import { avisoFlotante, formularioMovimiento, iniciarListaMovimientos, invalidarLista, pintarListaMovimientos, resumenMov, type EntornoCarga } from './ui/carga'
 import { abrirFicha, formularioSector, iniciarListaCatalogo, iniciarRelleno, invalidarCatalogo, pegarVarios, pintarListaCatalogo, pintarRelleno, pintarSectores, refrescarAbiertos, type EntornoCatalogo } from './ui/catalogo'
 import { iniciarTeclado } from './ui/sugerencias'
 import { registrarServiceWorker, versionServiceWorker } from './actualizacion'
@@ -37,7 +38,6 @@ import { abrir, hojaAbierta, iniciarHoja, ir, paginaAbierta } from './ui/hoja'
 let lectura: LecturaGuardada | undefined
 let lecturaEsDeAhora = false
 let errorLectura = ''
-let handle: FileSystemFileHandle | undefined
 let leyendo = false
 let ultimoIntentoLectura = 0
 let pidePermiso = false
@@ -105,22 +105,18 @@ function pintar() {
 function pintarFranjas() {
   $('franja-permiso').hidden = !pidePermiso
   if (pidePermiso && carpeta) $('franja-permiso-texto').textContent = `El navegador pide confirmar el acceso a la carpeta "${carpeta.name}".`
-  else if (pidePermiso && handle) $('franja-permiso-texto').textContent = `El navegador pide confirmar el acceso a "${handle.name}".`
   const n = lectura?.datos.errores.length ?? 0
   const conProblema = archivosConProblema()
-  const texto = carpeta
-    ? errorLectura
-      ? 'No se pudo leer la carpeta de datos.'
-      : conProblema.length
-        ? `Revisá ${conProblema.join(', ')}: ${textoProblema(tablasLeidas!.control[conProblema[0]]![0])}.`
-        : n
-          ? `Los archivos de la app tienen ${n} ${n === 1 ? 'error' : 'errores'}.`
-          : ''
-    : errorLectura
-      ? 'No se pudo leer la planilla.'
+  const texto = errorLectura
+    ? soloMirar
+      ? 'No se pudieron leer los archivos elegidos.'
+      : 'No se pudo leer la carpeta de datos.'
+    : conProblema.length
+      ? `Revisá ${conProblema.join(', ')}: ${textoProblema(tablasLeidas!.control[conProblema[0]]![0])}.`
       : n
-        ? `La planilla tiene ${n} ${n === 1 ? 'error' : 'errores'}.`
+        ? `Los archivos de la app tienen ${n} ${n === 1 ? 'error' : 'errores'}.`
         : ''
+  $('franja-mirar').hidden = !soloMirar
   $('franja-errores').hidden = !texto
   $('franja-errores-texto').textContent = texto
   // Punto en el engranaje y en la fila de Ajustes que lleva al aviso.
@@ -130,9 +126,7 @@ function pintarFranjas() {
   const punto = $('punto-ajustes')
   punto.hidden = !datos && !precios && !hist && !avisosRatios
   punto.classList.toggle('alerta', !!texto)
-  $('punto-planilla').hidden = !datos || !!carpeta
-  $('punto-planilla').classList.toggle('alerta', !!texto)
-  $('punto-carpeta').hidden = !datos || !carpeta
+  $('punto-carpeta').hidden = !datos
   $('punto-carpeta').classList.toggle('alerta', !!texto)
   $('punto-precios').hidden = !precios
   $('punto-historial').hidden = !hist
@@ -142,13 +136,14 @@ function pintarFranjas() {
 /** Hay avisos en Cambios de ratio (se calcula al pintar Ajustes). */
 let avisosRatios = false
 
-// ---------- ventana del archivo ----------
+// ---------- Ajustes ----------
 
-function mensajeArchivo(texto: string, clase = '') {
-  const p = $('archivo-mensaje')
-  p.textContent = texto
-  p.className = `mensaje ${clase}`.trim()
-}
+/**
+ * Navegador sin escritura (sin showDirectoryPicker, por ejemplo Firefox): solo
+ * para mirar. Muestra la última copia guardada y lee, sin modificarlos, los
+ * archivos de datos que se elijan; no se carga ni se edita nada.
+ */
+const soloMirar = !carpetaApp.soportaCarpeta()
 
 /**
  * Papeles propios: los que aparecen en movimientos válidos y están en el
@@ -200,14 +195,14 @@ function pintarCambiosRatio() {
     if (!r.splitsConocidos && r.cambios.length)
       avisos.push(h('div', 'aviso', `${t}: faltan los splits de Tiingo; su valor antes del ${fechaAR(r.cambios[r.cambios.length - 1].fecha)} figura «Sin datos» hasta que se vuelva a descargar su historial.`))
     for (const s of r.splitsSinCambio)
-      avisos.push(h('div', 'error', `${t}: split ${textoSplit(s.factor)} en EE.UU. el ${fechaAR(s.fecha)} sin compra a cero: ¿falta cargar los CEDEARs recibidos?`))
+      avisos.push(h('div', 'error', `${t}: split ${textoSplit(s.factor)} en EE.UU. el ${fechaAR(s.fecha)} sin «Split o cambio de ratio» cargado (ni compra a cero): ¿falta cargarlo?`))
   }
   $('ratios-vacio').hidden = !!filas.length || !!avisos.length
   avisosRatios = !!avisos.length
   $('fila-ratios').textContent = filas.length ? `${filas.length} ${filas.length === 1 ? 'cambio' : 'cambios'}` : 'Ninguno'
   vaciar(
     $('tabla-ratios'),
-    h('tr', undefined, ...['Ticker', 'Compra a cero', 'CEDEARs', 'Ratio viejo (calc.)', 'Ratio nuevo', 'Split (Tiingo)', 'Nota'].map((x) => h('th', undefined, x))),
+    h('tr', undefined, ...['Ticker', 'Split o cambio de ratio', 'CEDEARs', 'Ratio viejo (calc.)', 'Ratio nuevo', 'Split (Tiingo)', 'Nota'].map((x) => h('th', undefined, x))),
     ...filas,
   )
   $('tabla-ratios').hidden = !filas.length
@@ -234,7 +229,7 @@ function pintarCatalogo() {
   const cat = (lectura?.datos.catalogo ?? []).filter((c) => c.ticker)
   const conError = cat.filter((c) => c.conError).length
   $('fila-catalogo').textContent = lectura ? `${cantidad(cat.length)} papeles${conError ? `, ${conError} con error` : ''}` : 'Sin datos'
-  $('catalogo-info').textContent = lectura ? `${cantidad(cat.length)} papeles${conError ? ` (${conError} con error: ver Planilla)` : ''}.` : 'Sin datos.'
+  $('catalogo-info').textContent = lectura ? `${cantidad(cat.length)} papeles${conError ? ` (${conError} con error: ver Carpeta de datos)` : ''}.` : 'Sin datos.'
   // Solo se arma la tabla con la página abierta (puede tener cientos de filas).
   if (paginaAbierta() !== 'catalogo') return vaciar($('tabla-catalogo'))
   vaciar(
@@ -259,29 +254,7 @@ function pintarCatalogo() {
 function pintarHojaArchivo() {
   pintarCarpeta()
   pintarCarga()
-  // Planilla
-  const info = $('archivo-info')
-  vaciar(info)
-  if (lectura) {
-    info.append(
-      h('div', undefined, h('b', undefined, lectura.nombreArchivo)),
-      h('div', 'cap', `Leído ${fechaHora(lectura.leidoEn)} · modificado ${fechaHora(lectura.modificadoEn)}`),
-    )
-    if (!lecturaEsDeAhora) info.append(h('div', 'aviso', 'Mostrando la copia guardada de la última lectura.'))
-  } else info.textContent = 'Todavía no se leyó ningún archivo.'
-  $('fila-planilla').textContent = errorLectura
-    ? 'No se pudo leer'
-    : pidePermiso
-      ? 'Hay que permitir el acceso'
-      : lectura
-        ? `${lectura.nombreArchivo} · ${fechaHora(lectura.leidoEn)}`
-        : 'Sin archivo'
-  $('btn-releer').hidden = !handle || !archivo.soportaAPI()
-  $('btn-permitir-hoja').hidden = !pidePermiso
-  $('btn-elegir').textContent = handle || (!archivo.soportaAPI() && lectura) ? 'Elegir otro archivo' : 'Elegir archivo'
-
   const errores = lectura?.datos.errores ?? []
-  if (errores.length && !errorLectura) $('fila-planilla').textContent = `${errores.length} ${errores.length === 1 ? 'error' : 'errores'} · ${$('fila-planilla').textContent}`
   $('errores').hidden = !errores.length
   vaciar(
     $('tabla-errores'),
@@ -311,7 +284,7 @@ function pintarHojaArchivo() {
   )
   const r = relleno()
   $('relleno-info').textContent = lectura
-    ? `Papeles de relleno usados: ${r.tickers.length} (${r.origen === 'hoja' ? 'de la hoja «Relleno»' : 'lista fija; la planilla no tiene hoja «Relleno»'}).`
+    ? `Papeles de relleno usados: ${r.tickers.length} (${r.origen === 'hoja' ? 'de relleno.csv' : 'lista fija; falta relleno.csv'}).`
     : ''
   $('relleno-lista').textContent = lectura && r.tickers.length ? [...r.tickers].sort().join(', ') : ''
   $('fila-relleno').textContent = lectura ? `${r.tickers.length} papeles` : 'Sin datos'
@@ -398,83 +371,40 @@ function pintarHojaArchivo() {
   if (cclHist?.error) ce.append(h('div', 'error', cclHist.error))
 }
 
-// ---------- lectura del archivo ----------
+// ---------- lectura ----------
 
+/** Al abrir la app, al volver a ella o con «Volver a leer»: la carpeta de datos. */
 async function intentarLeer(origen: 'inicio' | 'volver' | 'boton' | 'elegido') {
   if (carpeta) return intentarLeerCarpeta(origen)
-  if (leyendo) return
-  if (origen === 'volver' && Date.now() - ultimoIntentoLectura < 2000) return
-  ultimoIntentoLectura = Date.now()
-  pidePermiso = false
-  if (!archivo.soportaAPI()) {
-    if (origen === 'inicio' && !lectura) mensajeArchivo('Elegí la planilla .xlsx con el botón "Elegir archivo".')
-    pintar()
-    return
-  }
-  handle ??= await archivo.handleGuardado()
-  if (!handle) {
-    mensajeArchivo('Elegí la planilla .xlsx con el botón "Elegir archivo".')
-    pintar()
-    return
-  }
-  let permiso: archivo.EstadoPermiso
-  try {
-    permiso = await archivo.estadoPermiso(handle)
-  } catch (e) {
-    mensajeArchivo(`No se pudo consultar el permiso: ${textoError(e)}`, 'error')
-    pintar()
-    return
-  }
-  if (permiso === 'hay-que-pedir') {
-    pidePermiso = true
-    mensajeArchivo(`El navegador pide confirmar el acceso a "${handle.name}".`, 'aviso')
-    pintar()
-    return
-  }
-  if (permiso === 'denegado') {
-    mensajeArchivo(`El acceso a "${handle.name}" está denegado. Elegí el archivo de nuevo.`, 'error')
-    pintar()
-    return
-  }
-  const hd = handle
-  await leer(hd.name, () => archivo.leerArchivo(hd))
+  pintar()
 }
 
-/** Lectura común a los dos caminos (handle guardado o <input type="file">). */
-async function leer(nombre: string, lecturaNueva: () => Promise<LecturaGuardada>) {
+/** Navegador sin escritura: lee los archivos de datos elegidos (sin modificarlos). */
+async function leerArchivosElegidos(files: File[]) {
   if (leyendo) return
   leyendo = true
-  mensajeArchivo('Leyendo…')
   try {
-    const nueva = await lecturaNueva()
-    lectura = nueva
-    lecturaEsDeAhora = true
-    errorLectura = ''
-    const resumen = `${nueva.datos.movimientos.length} movimientos, ${nueva.datos.catalogo.length} papeles en el catálogo`
-    if (nueva.diagnosticoRespaldo) {
-      const restos = nueva.restosAlFinal
-        ? ` El archivo tiene ${cantidad(nueva.restosAlFinal)} bytes de más al final: restos de una versión anterior que la app de edición no borró al guardar. Se leyó la versión nueva.`
-        : ' read-excel-file no pudo descomprimirlo: copiá el diagnóstico y pasalo para corregir la causa.'
-      mensajeArchivo(`Leído correctamente con el lector de respaldo (${resumen}).${restos}`, 'aviso')
-      mostrarDiagnostico(nueva.diagnosticoRespaldo)
-    } else {
-      ocultarDiagnostico()
-      mensajeArchivo(`Leído correctamente (${resumen}).`, 'ok')
+    const c = await carpetaApp.leerArchivosElegidos(files)
+    if (!c) {
+      mensajeCarpeta(`Ninguno de los archivos elegidos es de la app (${ARCHIVOS.join(', ')}).`, 'error')
+      return
     }
+    errorLectura = ''
+    aplicarCopia(c, true)
+    const faltan = ARCHIVOS.filter((n) => !c.archivos[n] && (n === 'movimientos.csv' || n === 'catalogo.csv'))
+    mensajeCarpeta(`Leído (${resumenDatos(tablasLeidas!.tablas)}).${faltan.length ? ` Faltan ${faltan.join(' y ')}.` : ''}`, faltan.length ? 'aviso' : 'ok')
     recalcular()
     actualizarTodo()
   } catch (e) {
-    const detalleError = e instanceof archivo.ErrorLectura ? e.message : textoError(e)
-    errorLectura = `No se pudo leer "${nombre}": ${detalleError}.`
-    mensajeArchivo(`${errorLectura} Se muestran los últimos datos leídos.`, 'error')
-    if (e instanceof archivo.ErrorLectura) mostrarDiagnostico(e.diagnostico)
+    errorLectura = `No se pudieron leer los archivos elegidos: ${textoError(e)}.`
+    mensajeCarpeta(`${errorLectura} Se muestran los últimos datos leídos.`, 'error')
   } finally {
     leyendo = false
     pintar()
   }
 }
 
-/** Ajustes › Diagnóstico, con un enlace desde Planilla. */
+/** Ajustes › Diagnóstico, con un enlace desde Importar desde Excel. */
 function mostrarDiagnostico(texto: string) {
   $('diagnostico-texto').textContent = texto
   $('diagnostico-copiado').textContent = ''
@@ -506,22 +436,6 @@ async function copiarDiagnostico() {
     sel?.removeAllRanges()
     sel?.addRange(rango)
     aviso.textContent = 'No se pudo copiar solo: el texto quedó seleccionado, copialo a mano.'
-  }
-}
-
-async function permitir() {
-  if (carpeta) return permitirCarpeta()
-  if (!handle) return
-  try {
-    const p = await archivo.pedirPermiso(handle)
-    if (p === 'concedido') await intentarLeer('boton')
-    else {
-      mensajeArchivo('No se concedió el acceso. Podés tocar "Permitir acceso" de nuevo o elegir el archivo otra vez.', 'error')
-      pintar()
-    }
-  } catch (e) {
-    mensajeArchivo(`No se pudo pedir el permiso: ${textoError(e)}`, 'error')
-    pintar()
   }
 }
 
@@ -700,10 +614,13 @@ function pintarCarpeta() {
       h('div', 'cap', pidePermiso ? 'Hay que permitir el acceso (un toque, para toda la carpeta).' : copia ? `Permiso de lectura y escritura · leída ${fechaHora(copia.leidoEn)}` : 'Permiso de lectura y escritura'),
     )
     if (copia && !lecturaEsDeAhora && !carpetaVacia) info.append(h('div', 'aviso', 'Mostrando la copia guardada de la última lectura.'))
-  } else info.textContent = 'Todavía no elegiste la carpeta de datos: la app usa la planilla de Excel.'
+  } else if (soloMirar && copia && !carpetaVacia) {
+    info.append(h('div', undefined, h('b', undefined, carpetaApp.ARCHIVOS_ELEGIDOS)), h('div', 'cap', `Solo lectura · leídos ${fechaHora(copia.leidoEn)}`))
+    if (!lecturaEsDeAhora) info.append(h('div', 'aviso', 'Mostrando la copia guardada de la última lectura.'))
+  } else info.textContent = soloMirar ? 'Todavía no elegiste los archivos de datos.' : 'Todavía no elegiste la carpeta de datos.'
   const lista = $('carpeta-archivos')
   vaciar(lista)
-  if (carpeta && copia && !carpetaVacia) {
+  if ((carpeta || soloMirar) && copia && !carpetaVacia) {
     lista.append(
       h(
         'div',
@@ -721,7 +638,7 @@ function pintarCarpeta() {
               h('b', undefined, n),
               h('small', undefined, m ? `${cantidad(filas)} ${filas === 1 ? 'fila' : 'filas'} · modificado ${fechaHora(m.modificado)}` : 'No está en la carpeta'),
               ...problemas.map((p) => h('span', 'error problema', `${textoProblema(p)}.`)),
-              problemas.length
+              problemas.length && carpeta
                 ? h(
                     'span',
                     'botones',
@@ -736,20 +653,32 @@ function pintarCarpeta() {
         }),
       ),
     )
-    if (archivosConProblema().length) lista.append(h('p', 'cap', 'Un archivo con problemas en su línea de control no se escribe sin tu confirmación: restaurá una copia de respaldo o guardá lo que se leyó.'))
+    if (carpeta && archivosConProblema().length) lista.append(h('p', 'cap', 'Un archivo con problemas en su línea de control no se escribe sin tu confirmación: restaurá una copia de respaldo o guardá lo que se leyó.'))
   }
   const btnElegir = $<HTMLButtonElement>('btn-elegir-carpeta')
   btnElegir.textContent = carpeta ? 'Elegir otra carpeta' : 'Elegir carpeta'
-  btnElegir.disabled = !soporta
+  btnElegir.hidden = !soporta
   $('btn-permitir-carpeta').hidden = !(carpeta && pidePermiso)
   $('btn-releer-carpeta').hidden = !carpeta
+  $('btn-archivos-carpeta').hidden = soporta
+  $('btn-archivos-carpeta').textContent = copia ? 'Elegir los archivos de nuevo' : 'Elegir archivos de datos'
+  // Inicio (sin datos): carpeta e importar, o los archivos para mirar.
   $('btn-carpeta-inicio').hidden = !soporta
+  $('btn-importar-inicio').hidden = !soporta
+  $('btn-archivos-inicio').hidden = soporta
+  $('inicio-ayuda').hidden = !soporta
+  $('inicio-ayuda-mirar').hidden = soporta
+  $('ir-importar').hidden = !soporta
+  $<HTMLButtonElement>('btn-exportar').disabled = !tablasLeidas || carpetaVacia
+  $('fila-exportar').textContent = tablasLeidas && !carpetaVacia ? 'Descarga un .xlsx nuevo con movimientos, catálogo y relleno' : 'Sin datos'
   // Fila del primer nivel.
   const conProblema = archivosConProblema()
   $('fila-carpeta').textContent = !soporta
-    ? 'Este navegador no permite elegir carpetas'
+    ? copia && !carpetaVacia
+      ? `Solo para mirar · leídos ${fechaHora(copia.leidoEn)}`
+      : 'Solo para mirar · sin archivos elegidos'
     : !carpeta
-      ? 'Sin elegir: la app usa la planilla de Excel'
+      ? 'Sin elegir'
       : pidePermiso
         ? `${carpeta.name} · hay que permitir el acceso`
         : carpetaVacia
@@ -760,11 +689,6 @@ function pintarCarpeta() {
               ? `${carpeta.name} · leída ${fechaHora(copia.leidoEn)}`
               : carpeta.name
   $('ir-respaldo').hidden = !carpeta
-  $('ir-planilla').hidden = !!carpeta
-  // Errores y avisos de los datos, en la página de la fuente que se usa.
-  const lugar = carpeta ? $('lugar-problemas-carpeta') : document.querySelector<HTMLElement>('[data-pag="planilla"]')!
-  if ($('problemas-datos').parentElement !== lugar) lugar.append($('problemas-datos'))
-  $('errores-titulo').textContent = carpeta ? 'Errores en los archivos' : 'Errores en la planilla'
 }
 
 // ---------- respaldo ----------
@@ -839,8 +763,8 @@ async function restaurar(nombre: string) {
 async function prepararImportar() {
   if (!guardando) mensajeImportar('')
   if (!excelImportar || excelImportarEsGuardado) {
-    excelImportar = carpeta ? await archivo.ultimaLectura() : lectura
-    excelImportarEsGuardado = !!carpeta
+    excelImportar = await archivo.ultimaLectura()
+    excelImportarEsGuardado = !!excelImportar
   }
   pintarImportar()
 }
@@ -926,9 +850,19 @@ async function leerExcelImportar(f: File) {
   try {
     excelImportar = await archivo.procesarArchivo(f, false)
     excelImportarEsGuardado = false
-    mensajeImportar(`Leído: ${resumenDatos(excelImportar.datos)}.`, 'ok')
+    if (excelImportar.diagnosticoRespaldo) {
+      const restos = excelImportar.restosAlFinal
+        ? ` El archivo tiene ${cantidad(excelImportar.restosAlFinal)} bytes de más al final: restos de una versión anterior que la app de edición no borró al guardar. Se leyó la versión nueva.`
+        : ' read-excel-file no pudo descomprimirlo: copiá el diagnóstico y pasalo para corregir la causa.'
+      mensajeImportar(`Leído con el lector de respaldo: ${resumenDatos(excelImportar.datos)}.${restos}`, 'aviso')
+      mostrarDiagnostico(excelImportar.diagnosticoRespaldo)
+    } else {
+      ocultarDiagnostico()
+      mensajeImportar(`Leído: ${resumenDatos(excelImportar.datos)}.`, 'ok')
+    }
   } catch (e) {
     mensajeImportar(`No se pudo leer "${f.name}": ${e instanceof archivo.ErrorLectura ? e.message : textoError(e)}.`, 'error')
+    if (e instanceof archivo.ErrorLectura) mostrarDiagnostico(e.diagnostico)
   }
   pintarImportar()
 }
@@ -981,7 +915,7 @@ async function importar() {
     // Verificación: los movimientos que usan los cálculos son los mismos que con el Excel.
     if (lectura && tablasLeidas && firmaMovimientos(lectura.datos) === firmaMovimientos(excel.datos)) {
       mensajeImportar(
-        `Importado y verificado: ${cantidad(imp.tablas.movimientos.length)} movimientos (los mismos que usa el Excel, en el mismo orden), ${cantidad(imp.tablas.catalogo.length)} papeles y ${cantidad(imp.tablas.relleno.length)} de relleno.${textoCopias(copias)}`,
+        `Importado y verificado: ${cantidad(imp.tablas.movimientos.length)} movimientos (los mismos que el Excel, en el mismo orden), ${cantidad(imp.tablas.catalogo.length)} papeles y ${cantidad(imp.tablas.relleno.length)} de relleno.${textoCopias(copias)}`,
         'ok',
       )
       mensajeCarpeta(`Leído correctamente (${resumenDatos(tablasLeidas.tablas)}).`, 'ok')
@@ -996,10 +930,29 @@ async function importar() {
   }
 }
 
+// ---------- exportar a Excel ----------
+
+/** Ajustes › Exportar a Excel: descarga un .xlsx nuevo con lo leído (no modifica ningún archivo). */
+function exportar() {
+  if (!tablasLeidas || carpetaVacia) return
+  try {
+    const x = exportarXlsx(tablasLeidas)
+    const url = URL.createObjectURL(new Blob([x.bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    const a = h('a', { href: url, download: nombreExportacion(hoyISO()) })
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    avisoFlotante(`Exportado: ${cantidad(x.movimientos)} movimientos, ${cantidad(x.papeles)} papeles y ${cantidad(x.relleno)} de relleno.${x.conError ? ` ${cantidad(x.conError)} con errores no se exportaron.` : ''}`)
+  } catch (e) {
+    avisoFlotante(`No se pudo exportar: ${textoError(e)}`)
+  }
+}
+
 // ---------- carga y edición de movimientos ----------
 
 /** Hay carpeta con los archivos de la app: se puede cargar y editar. */
-const puedeCargar = () => !!(carpeta && tablasLeidas && !carpetaVacia)
+const puedeCargar = () => !!(!soloMirar && carpeta && tablasLeidas && !carpetaVacia)
 
 function contextoCarga(): ContextoCarga | null {
   if (!puedeCargar()) return null
@@ -1022,6 +975,13 @@ function contextoCarga(): ContextoCarga | null {
       return r ? (p / r) * ccl : null
     },
     ccl: (fecha) => modelo?.ccl(fecha) ?? null,
+    // Split de Tiingo cerca de la fecha (±60 días), para volver al ratio anterior al borrar.
+    splitEn: (t, fecha) => {
+      const hh = historial.get(t)
+      if (!conSplits(hh)) return null
+      const cerca = hh!.splits!.filter(([f]) => Math.abs(Date.parse(f) - Date.parse(fecha)) <= 60 * 864e5)
+      return cerca.reduce((a, [, x]) => a * x, 1)
+    },
   }
 }
 
@@ -1303,34 +1263,6 @@ async function iniciar() {
     $('version-app').textContent = v
   })
 
-  const conAPI = archivo.soportaAPI()
-  $('archivo-aviso-navegador').hidden = conAPI
-  const input = $<HTMLInputElement>('input-archivo')
-  input.addEventListener('change', async () => {
-    const file = input.files?.[0]
-    input.value = '' // permite volver a elegir el mismo archivo después de editarlo
-    if (file) await leer(file.name, () => archivo.procesarArchivo(file))
-  })
-  const elegir = async () => {
-    if (!conAPI) {
-      input.click()
-      return
-    }
-    try {
-      const hd = await archivo.elegirArchivo()
-      if (!hd) return
-      handle = hd
-      await leer(hd.name, () => archivo.leerArchivo(hd))
-    } catch (e) {
-      mensajeArchivo(`No se pudo elegir el archivo: ${textoError(e)}`, 'error')
-      pintar()
-    }
-  }
-  $('btn-elegir').addEventListener('click', elegir)
-  $('btn-elegir-inicio').addEventListener('click', elegir)
-  $('btn-permitir').addEventListener('click', permitir)
-  $('btn-permitir-hoja').addEventListener('click', permitir)
-  $('btn-releer').addEventListener('click', () => intentarLeer('boton'))
   $('btn-precios').addEventListener('click', () => actualizarPrecios())
   $('btn-copiar-diagnostico').addEventListener('click', () => copiarDiagnostico())
   $('btn-ajustes').addEventListener('click', () => abrir('ajustes', { pagina: 'ajustes' }))
@@ -1339,6 +1271,22 @@ async function iniciar() {
   $('btn-carpeta-inicio').addEventListener('click', elegirCarpeta)
   $('btn-permitir-carpeta').addEventListener('click', permitirCarpeta)
   $('btn-releer-carpeta').addEventListener('click', () => intentarLeerCarpeta('boton'))
+  $('btn-permitir').addEventListener('click', permitirCarpeta)
+  $('btn-importar-inicio').addEventListener('click', () => {
+    abrir('ajustes', { pagina: 'ajustes' })
+    ir('importar', { pagina: 'importar' })
+    prepararImportar()
+  })
+  // Navegador sin escritura: los archivos de datos, para mirar.
+  const inputArchivos = $<HTMLInputElement>('input-archivos')
+  inputArchivos.addEventListener('change', async () => {
+    const fs = [...(inputArchivos.files ?? [])]
+    inputArchivos.value = ''
+    if (fs.length) await leerArchivosElegidos(fs)
+  })
+  $('btn-archivos-inicio').addEventListener('click', () => inputArchivos.click())
+  $('btn-archivos-carpeta').addEventListener('click', () => inputArchivos.click())
+  $('btn-exportar').addEventListener('click', exportar)
   $('btn-importar-elegir').addEventListener('click', elegirExcelImportar)
   $('btn-importar').addEventListener('click', importar)
   const inputImportar = $<HTMLInputElement>('input-importar')
@@ -1373,13 +1321,12 @@ async function iniciar() {
     const rs = t.closest<HTMLElement>('[data-restaurar]')
     if (rs) restaurar(rs.dataset.restaurar!)
   })
-  // «Ver» en la franja de errores: Ajustes › Carpeta de datos (o Planilla); «‹» vuelve a Ajustes.
+  // «Ver» en la franja de errores: Ajustes › Carpeta de datos; «‹» vuelve a Ajustes.
   $('btn-ver-errores').addEventListener('click', () => {
     abrir('ajustes', { pagina: 'ajustes' })
-    const pagina = carpeta ? 'carpeta' : 'planilla'
-    ir(pagina, { pagina })
+    ir('carpeta', { pagina: 'carpeta' })
     pintarHojaArchivo()
-    requestAnimationFrame(() => ($('errores').hidden ? $(carpeta ? 'carpeta-archivos' : 'archivo-mensaje') : $('errores')).scrollIntoView({ block: 'start' }))
+    requestAnimationFrame(() => ($('errores').hidden ? $('carpeta-archivos') : $('errores')).scrollIntoView({ block: 'start' }))
   })
 
   $('tema').addEventListener('click', (e) => {
@@ -1430,19 +1377,19 @@ async function iniciar() {
 
   // Mostrar enseguida lo último guardado.
   try {
-    ;[lectura, datosPrecios, cclHist, historial, tiingo, carpeta] = await Promise.all([
-      archivo.ultimaLectura(),
+    ;[datosPrecios, cclHist, historial, tiingo, carpeta] = await Promise.all([
       precios.preciosGuardados(),
       cclHistorialGuardado(),
       historiales(),
       estadoTiingo(),
       carpetaApp.carpetaGuardada(),
     ])
-    // Con carpeta de datos: la última lectura de la carpeta (si tiene los archivos de la app).
-    const c = carpeta ? await carpetaApp.copiaGuardada() : undefined
-    if (c && c.carpeta === carpeta?.name) aplicarCopia(c, false)
+    if (soloMirar) carpeta = undefined
+    // La última lectura de la carpeta (si tiene los archivos de la app), o de los archivos elegidos.
+    const c = await carpetaApp.copiaGuardada()
+    if (c && (soloMirar ? c.carpeta === carpetaApp.ARCHIVOS_ELEGIDOS : c.carpeta === carpeta?.name)) aplicarCopia(c, false)
   } catch (e) {
-    mensajeArchivo(`No se pudieron leer los datos guardados (IndexedDB): ${textoError(e)}`, 'error')
+    mensajeCarpeta(`No se pudieron leer los datos guardados (IndexedDB): ${textoError(e)}`, 'error')
   }
   recalcular()
 

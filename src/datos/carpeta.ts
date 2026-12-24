@@ -42,6 +42,26 @@ export async function elegirCarpeta(): Promise<FileSystemDirectoryHandle | null>
 }
 
 export const carpetaGuardada = () => db.leer<FileSystemDirectoryHandle>(CLAVE_CARPETA)
+
+/** Nombre de la «carpeta» de una lectura sin carpeta (navegador sin escritura: archivos elegidos). */
+export const ARCHIVOS_ELEGIDOS = 'Archivos elegidos'
+
+/**
+ * Navegador sin escritura: lee los archivos de la app que se eligieron (solo
+ * lectura) y guarda la lectura en el teléfono, como la de una carpeta. Los
+ * archivos que no son de la app se ignoran. null si no se eligió ninguno.
+ */
+export async function leerArchivosElegidos(files: readonly File[], ahora = Date.now()): Promise<CopiaCarpeta | null> {
+  const archivos: CopiaCarpeta['archivos'] = {}
+  for (const f of files) {
+    const n = ARCHIVOS.find((a) => a === f.name.trim().toLowerCase())
+    if (n) archivos[n] = { modificado: f.lastModified, tamano: f.size, bytes: await bytesDe(f) }
+  }
+  if (!Object.keys(archivos).length) return null
+  const copia: CopiaCarpeta = { carpeta: ARCHIVOS_ELEGIDOS, leidoEn: ahora, archivos }
+  await db.guardar(CLAVE_COPIA, copia)
+  return copia
+}
 export const copiaGuardada = () => db.leer<CopiaCarpeta>(CLAVE_COPIA)
 
 const estado = (p: PermissionState): EstadoPermiso => (p === 'granted' ? 'concedido' : p === 'prompt' ? 'hay-que-pedir' : 'denegado')

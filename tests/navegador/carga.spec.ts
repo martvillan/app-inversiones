@@ -1,7 +1,7 @@
 // Carga y edición de movimientos (etapa 3), sobre la carpeta simulada con los
 // datos inventados del prototipo importados. Todo con datos inventados.
 import { expect, test, type Page } from '@playwright/test'
-import { abrirAjustes, captura, cargarPlanilla, preparar } from './ayudantes'
+import { abrirAjustes, captura, preparar } from './ayudantes'
 import { escribirAfuera, importarPrototipo, leerCarpeta, simularCarpeta, valor } from './ayudantes-carpeta'
 import { P } from './simulacion'
 
@@ -31,18 +31,6 @@ async function preparada(page: Page) {
 
 test.beforeEach(async ({}, info) => {
   test.skip(info.project.name !== 'escritorio', 'la carpeta se prueba en escritorio (OPFS)')
-})
-
-test('sin carpeta (con la planilla) no hay «Cargar» y Movimientos muestra el control', async ({ page }) => {
-  const { errores } = await preparar(page)
-  await cargarPlanilla(page)
-  await expect(page.locator('#btn-cargar')).toBeHidden()
-  await abrirAjustes(page)
-  await expect(page.locator('#input-comision')).toBeDisabled()
-  await page.click('[data-pag="ajustes"] [data-ir="movimientos"]')
-  await expect(page.locator('#movs-planilla')).toBeVisible()
-  await expect(page.locator('#movs-app')).toBeHidden()
-  expect(errores).toEqual([])
 })
 
 test('cargar una compra de prueba y borrarla: la cartera y movimientos.csv quedan como estaban', async ({ page }) => {
@@ -163,7 +151,7 @@ test('validaciones: venta de más y fecha futura son errores (no guarda); precio
   expect(errores).toEqual([])
 })
 
-test('cambio de ratio desde la ficha del papel: actualiza el catálogo; borrarlo lo deja como estaba', async ({ page }) => {
+test('split o cambio de ratio desde la ficha del papel: reverse split con «±», actualiza el catálogo; borrarlo lo deja como estaba', async ({ page }) => {
   const { errores, dialogos } = await preparada(page)
   const catAntes = (await leerCarpeta(page))['catalogo.csv'].texto
   const movAntes = await mov(page)
@@ -171,21 +159,39 @@ test('cambio de ratio desde la ficha del papel: actualiza el catálogo; borrarlo
   await page.click('#btn-cargar')
   await expect(page.locator('#carga-op button')).toHaveText(['Compra', 'Dividendo', 'Venta'])
   await page.click('#sheet [data-cerrar]:visible')
-  // Ajustes › Catálogo › KO › Cambio de ratio.
+  // Ajustes › Catálogo › KO › Split o cambio de ratio.
   await abrirAjustes(page, 'catalogo')
   await page.fill('#cat-buscar', 'coca')
   await page.click('#cat-lista [data-papel="KO"]')
   await expect(page.locator('#papel-ratio')).toHaveValue('5')
+  await expect(page.locator('#papel-cambio-ratio')).toHaveText('Split o cambio de ratio')
   await page.click('#papel-cambio-ratio')
+  await expect(page.locator('#hoja-dinamica .sh .nm b')).toHaveText('Split o cambio de ratio')
   await expect(page.locator('#carga-op')).toHaveCount(0)
   await expect(page.locator('#carga-ticker')).toHaveValue('KO')
   await expect(page.locator('#carga-ticker')).toHaveJSProperty('readOnly', true)
   const q = await tenenciaKO(page)
   await expect(page.locator('#carga-ratio')).toHaveValue('5')
+  await expect(page.locator('#carga-ayuda-ratio')).toBeVisible()
+  // Reverse split: «±» cambia el signo. Dejar la tenencia en cero es error.
+  await page.fill('#carga-cantidad', String(q))
+  await page.click('#carga-signo')
+  await expect(page.locator('#carga-cantidad')).toHaveValue(`-${q}`)
+  await expect(page.locator('.form-mov .msg.e')).toContainText(`un reverse split tiene que dejar al menos 1 (te quedarían 0)`)
+  // Reverse split 1:2 con el ratio igual: CEDEARs a la mitad, sin aviso.
+  await page.fill('#carga-cantidad', String(-q / 2))
+  await expect(page.locator('#carga-totales')).toContainText(`CEDEARs${q.toLocaleString('es-AR')} → ${(q / 2).toLocaleString('es-AR')}`)
+  await expect(page.locator('#carga-totales')).toContainText('En EE.UU.reverse split 1:2')
+  await expect(page.locator('.form-mov .msg.e')).toHaveCount(0)
+  await captura(page, '21-reverse-split', false)
+  // El que se guarda: cambio de ratio del CEDEAR a 10:1, con los CEDEARs duplicados.
+  await page.click('#carga-signo')
+  await expect(page.locator('#carga-cantidad')).toHaveValue(String(q / 2))
   await page.fill('#carga-cantidad', String(q))
   await page.fill('#carga-ratio', '10')
   await expect(page.locator('#carga-totales')).toContainText(`CEDEARs${q.toLocaleString('es-AR')} → ${(2 * q).toLocaleString('es-AR')}`)
   await expect(page.locator('#carga-totales')).toContainText('Ratio5:1 → 10:1')
+  await expect(page.locator('#carga-totales')).toContainText('En EE.UU.sin split')
   await captura(page, '21-ratio', false)
   await page.click('#carga-guardar')
   await expect(page.locator('#aviso-flotante')).toContainText('Ratio de KO en el catálogo: 5:1 → 10:1.')
@@ -199,9 +205,9 @@ test('cambio de ratio desde la ficha del papel: actualiza el catálogo; borrarlo
   await captura(page, '33-ficha', false)
   // Tocarlo abre su formulario de cambio de ratio, para editar o borrar.
   await page.click('#papel-info [data-mov]')
-  await expect(page.locator('#hoja-dinamica .sh .nm b')).toHaveText('Editar cambio de ratio')
+  await expect(page.locator('#hoja-dinamica .sh .nm b')).toHaveText('Editar split o cambio de ratio')
   await page.click('#carga-borrar')
-  await expect(page.locator('#aviso-flotante')).toContainText('Borrado: Cambio de ratio KO')
+  await expect(page.locator('#aviso-flotante')).toContainText('Borrado: Split o cambio de ratio KO')
   expect(dialogos.at(-1)).toContain('El ratio de KO en el catálogo vuelve de 10:1 a 5:1.')
   const d = await leerCarpeta(page)
   expect(d['catalogo.csv'].texto).toBe(catAntes)
@@ -210,7 +216,7 @@ test('cambio de ratio desde la ficha del papel: actualiza el catálogo; borrarlo
   // Los cambios de ratio ya cargados siguen en Ajustes › Movimientos (filtro Ratio).
   await page.click('#sheet [data-cerrar]:visible')
   await abrirAjustes(page, 'movimientos')
-  await expect(page.locator('#movs-filtro button')).toHaveText(['Todas', 'Compra', 'Dividendo', 'Venta', 'Ratio'])
+  await expect(page.locator('#movs-filtro button')).toHaveText(['Todas', 'Compra', 'Dividendo', 'Venta', 'Split o cambio de ratio'])
   expect(errores).toEqual([])
 })
 

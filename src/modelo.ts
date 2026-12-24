@@ -55,6 +55,12 @@ export function movimientosValidos(d: DatosPlanilla): Mov[] {
     if (m.operacion === 'Dividendo') {
       if (!m.montoUSD) continue
       salida.push({ fila: m.fila, fecha: m.fecha, operacion: 'Dividendo', ticker: m.ticker, cantidad: 0, montoARS: 0, comisionARS: 0, ccl: 0, montoUSD: m.montoUSD })
+    } else if (m.ratio) {
+      // Split o cambio de ratio: también con 0 CEDEARs o un número negativo.
+      if (m.cantidad === null) continue
+      const comision = m.comisionARS ?? 0
+      if (!m.ccl && comision > 0) continue
+      salida.push({ fila: m.fila, fecha: m.fecha, operacion: 'Compra', ticker: m.ticker, cantidad: m.cantidad, montoARS: 0, comisionARS: comision, ccl: m.ccl || 1, montoUSD: 0, ratio: true })
     } else {
       if (!m.cantidad || m.montoARS === null) continue
       const comision = m.comisionARS ?? 0
@@ -63,6 +69,8 @@ export function movimientosValidos(d: DatosPlanilla): Mov[] {
       salida.push({
         fila: m.fila, fecha: m.fecha, operacion: m.operacion, ticker: m.ticker, cantidad: m.cantidad,
         montoARS: m.montoARS, comisionARS: comision, ccl: m.ccl || 1, montoUSD: 0,
+        // Compra a cero de la planilla: split o cambio de ratio, como la operación «Ratio».
+        ...(m.operacion === 'Compra' && m.montoARS === 0 ? { ratio: true } : {}),
       })
     }
   }

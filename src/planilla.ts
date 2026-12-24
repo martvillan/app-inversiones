@@ -31,6 +31,10 @@ export interface Movimiento {
   /** Dividendo USD (solo dividendos). */
   montoUSD: number | null
   conError: boolean
+  /** Split o cambio de ratio (operación «Ratio»): Compra a cero, con cualquier cantidad entera. */
+  ratio?: boolean
+  /** Solo Ratio: el ratio del CEDEAR después del cambio, si se conoce. */
+  ratioNuevo?: number | null
 }
 
 export interface ItemCatalogo {
@@ -380,12 +384,16 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
     type C = (typeof TITULOS_MOV)[number]
     const col = (n: C) => `${letraColumna(h.cols.get(n)!)} (${h.textos.get(n)})`
     const ops: Record<string, Operacion> = { compra: 'Compra', venta: 'Venta', dividendo: 'Dividendo' }
+    // Columna opcional «Ratio nuevo» (la escribe la exportación de la app): con ella
+    // y la operación «Ratio», un split o cambio de ratio con 0 o menos CEDEARs.
+    const iRatioNuevo = (h.datos[h.filaTitulos] ?? []).findIndex((c) => !vacia(c) && normalizar(String(c)) === 'ratio nuevo')
     h.datos.slice(h.filaTitulos + 1).forEach((fila, i) => {
       const nFila = h.filaTitulos + 2 + i // fila real de la planilla
       const v = (n: C) => fila[h.cols.get(n)!]
       const texto = (n: C) => celdaATexto(v(n))
       const opTexto = normalizar(texto('Operación'))
-      const operacion = ops[opTexto] ?? null
+      const esRatio = opTexto === 'ratio'
+      const operacion = esRatio ? 'Compra' : (ops[opTexto] ?? null)
       const tickerLeido = texto('Ticker').trim().toUpperCase()
       const cantLeida = vacia(v('Cantidad')) ? null : parsearNumero(v('Cantidad'))
       const controlar = (estado: FilaControl['estado'], motivo: string) => {
@@ -434,7 +442,20 @@ export function procesarPlanilla(hojas: Map<string, Hoja>): DatosPlanilla {
 
       if (!opTexto) err('Operación', 'Obligatoria (Compra, Venta o Dividendo).')
       else if (!operacion) err('Operación', `"${texto('Operación')}" no es Compra, Venta ni Dividendo.`)
-      else if (operacion === 'Dividendo') {
+      else if (esRatio) {
+        // Split o cambio de ratio: CEDEARs recibidos (entero, también 0 o negativo), sin precio.
+        m.ratio = true
+        const q = parsearNumero(v('Cantidad'))
+        if (q === null || !Number.isInteger(q)) err('Cantidad', `Tiene que ser un número entero (vale "${texto('Cantidad')}").`)
+        else m.cantidad = q
+        m.precio = 0
+        m.montoARS = 0
+        m.comisionARS = num('Comision', 'cero', false) ?? (vacia(v('Comision')) ? 0 : null)
+        const c = parsearNumero(v('CCL'))
+        m.ccl = c !== null && c > 0 ? c : null
+        const r = iRatioNuevo >= 0 && !vacia(fila[iRatioNuevo]) ? parsearNumero(fila[iRatioNuevo]) : null
+        m.ratioNuevo = r !== null && r > 0 ? r : null
+      } else if (operacion === 'Dividendo') {
         // Los dividendos se cobran siempre en dólares.
         m.montoUSD = num('Dividendo USD', 'mayor')
       } else {

@@ -1,9 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { strToU8 } from 'fflate'
-import { describe, expect, it, vi } from 'vitest'
-
-// leerArchivo guarda la copia en IndexedDB, que en Node no existe.
-vi.mock('../src/db', () => ({ guardar: async () => {}, leer: async () => undefined, borrar: async () => {} }))
+import { describe, expect, it } from 'vitest'
 import { procesarPlanilla } from '../src/planilla'
 import { leerHojas } from '../src/xlsx'
 import { planillaDe, planillaGrande, TITULOS_CAT, TITULOS_MOV, type Valor } from './generar'
@@ -101,18 +98,4 @@ it('analizarZip con un zip sano: una marca, todas las entradas correctas', async
   expect(t).toContain('15 entradas, todas correctas')
   expect(t).toMatch(/\[Content_Types\]\.xml — deflate, descriptor sí, comprimido [\d.]+, sin comprimir [\d.]+, posición [\d.]+, entra en el archivo: sí — OK/)
   expect(t).not.toContain('Sobran')
-})
-
-it('leerArchivo reintenta una vez si la primera lectura falla (Syncthing reemplazando el archivo)', async () => {
-  const buena = new File([google() as BlobPart], 'p.xlsx')
-  const cortada = new File([google().subarray(0, 4000) as BlobPart], 'p.xlsx')
-  let pedidos = 0
-  const handle = { name: 'p.xlsx', getFile: async () => (++pedidos === 1 ? cortada : buena) } as unknown as FileSystemFileHandle
-  const { leerArchivo } = await import('../src/archivo')
-  const l = await leerArchivo(handle, 1).catch((e) => e)
-  expect(pedidos).toBe(2)
-  // La segunda lectura (archivo completo) funciona: la planilla de Google
-  // tiene el formato viejo, así que se lee con errores de columnas, sin fallar.
-  expect(l.nombreArchivo).toBe('p.xlsx')
-  expect(l.lector).toBe('read-excel-file')
 })
