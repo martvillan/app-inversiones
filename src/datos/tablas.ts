@@ -84,6 +84,12 @@ export interface LecturaTablas {
   datos: DatosPlanilla
   /** Problemas con la línea de control de cada archivo. */
   control: Partial<Record<NombreArchivo, ProblemaControl[]>>
+  /**
+   * Cada fila como se leyó (texto), en el orden de COLUMNAS: para volver a
+   * escribir sin cambios las filas que no se tocan. La fila i de
+   * movimientos.csv es tablas.movimientos[i] (y datos.movimientos[i]).
+   */
+  crudas: Partial<Record<NombreArchivo, string[][]>>
 }
 
 /**
@@ -94,6 +100,7 @@ export interface LecturaTablas {
 export function leerTablas(textos: Partial<Record<NombreArchivo, string>>): LecturaTablas {
   const errores: ErrorPlanilla[] = []
   const control: LecturaTablas['control'] = {}
+  const crudas: LecturaTablas['crudas'] = {}
   const leidos = Object.fromEntries(
     ARCHIVOS.map((n) => {
       const texto = textos[n]
@@ -110,6 +117,7 @@ export function leerTablas(textos: Partial<Record<NombreArchivo, string>>): Lect
         errores.push({ hoja: n, fila: 1, columna: '', mensaje: `Faltan columnas en el encabezado: ${faltan.join(', ')}.` })
         return [n, null]
       }
+      crudas[n] = csv.filas.map((f) => COLUMNAS[n].map((c) => (f.campos[pos.get(c)!] ?? '').trim()))
       return [n, csv.filas.map((f) => ({ linea: f.linea, v: (c: string) => (f.campos[pos.get(c)!] ?? '').trim() }))]
     }),
   ) as Record<NombreArchivo, { linea: number; v: (c: string) => string }[] | null>
@@ -236,6 +244,7 @@ export function leerTablas(textos: Partial<Record<NombreArchivo, string>>): Lect
       relleno: leidos['relleno.csv'] ? relleno : null,
     },
     control,
+    crudas,
   }
 }
 

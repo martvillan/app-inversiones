@@ -142,6 +142,9 @@
 
     </div>
 
+    <button type="button" class="fab" id="btn-cargar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Cargar</button>
+    <div class="toast" id="aviso-flotante" role="status" hidden><i></i><span id="aviso-flotante-texto"></span></div>
+
     <div class="ov" id="ov">
       <div class="sheet" id="sheet" role="dialog" aria-modal="true">
         <div class="grab"></div>
@@ -153,6 +156,13 @@
               <button type="button" class="row" data-ir="movimientos"><span class="t"><b>Movimientos</b><small id="fila-movimientos"></small></span><span class="gt">›</span></button>
               <button type="button" class="row" data-ir="catalogo"><span class="t"><b>Catálogo</b><small id="fila-catalogo"></small></span><span class="gt">›</span></button>
               <button type="button" class="row" data-ir="relleno"><span class="t"><b>Relleno</b><small id="fila-relleno"></small></span><span class="gt">›</span></button>
+            </div>
+            <div class="sec">Carga</div>
+            <div class="grp">
+              <div class="row">
+                <label class="t" for="input-comision"><b>Comisión</b><small id="fila-comision"></small></label>
+                <div class="inp chico"><input id="input-comision" inputmode="decimal" autocomplete="off" /><span class="u">%</span></div>
+              </div>
             </div>
             <div class="sec">Archivos</div>
             <div class="grp">
@@ -185,9 +195,20 @@
           </div>
 
           <div data-pag="movimientos" data-titulo="Movimientos" hidden>
-            <p class="cap">Cada fila de la hoja de movimientos, sin montos: si se usa o se descarta, y por qué.</p>
-            <p id="control-resumen"></p>
-            <div id="control" class="scroll"><table id="tabla-control"></table></div>
+            <div id="movs-app" hidden>
+              <div class="srch"><input id="movs-buscar" placeholder="Buscar papel" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Buscar papel" /></div>
+              <div class="chips chicos" id="movs-filtro" aria-label="Operación">
+                <button type="button" data-op="Todas">Todas</button><button type="button" data-op="Compra">Compra</button><button type="button" data-op="Venta">Venta</button><button type="button" data-op="Dividendo">Dividendo</button><button type="button" data-op="Ratio">Ratio</button>
+              </div>
+              <p class="cap" id="movs-cuenta"></p>
+              <div id="movs-lista"></div>
+              <div class="botones"><button type="button" class="boton" id="btn-cargar-lista">Cargar movimiento</button></div>
+            </div>
+            <div id="movs-planilla">
+              <p class="cap">Cada fila de la hoja de movimientos, sin montos: si se usa o se descarta, y por qué.</p>
+              <p id="control-resumen"></p>
+              <div id="control" class="scroll"><table id="tabla-control"></table></div>
+            </div>
           </div>
 
           <div data-pag="catalogo" data-titulo="Catálogo" hidden>

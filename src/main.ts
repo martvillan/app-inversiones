@@ -4,11 +4,14 @@ import * as carpetaApp from './datos/carpeta'
 import { decodificar, leerCSV, textoProblema } from './datos/csv'
 import { ARCHIVOS, COMISION_INICIAL, importarPlanilla, leerTablas, textoArchivo, type LecturaTablas, type NombreArchivo } from './datos/tablas'
 import type { LecturaGuardada } from './archivo'
+import { ajustesConComision, archivosTras, erroresAlBorrar, leerNumeroForm, numeroForm, ratioCatalogoTras, type CambioRatioCatalogo, type ContextoCarga, type PapelCarga } from './datos/movimientos'
+import type { MovApp } from './datos/tablas'
+import { formularioMovimiento, iniciarListaMovimientos, invalidarLista, pintarListaMovimientos, resumenMov, type EntornoCarga } from './ui/carga'
 import { registrarServiceWorker, versionServiceWorker } from './actualizacion'
 import { actualizarCCLHistorial, cclHistorialGuardado, type CCLHistorialGuardado } from './fuentes/cclHistorial'
 import { avanzarHistorial, estadoTiingo, historiales, type HistorialTicker } from './fuentes/historial'
 import { finMesAnterior, proximoLugar, sumarDias, type EstadoTiingo } from './fuentes/planificador'
-import { esCambioDeRatio, revisarRatios } from './calculo/ratios'
+import { cambiosDeRatio, esCambioDeRatio, ratioEn, revisarRatios } from './calculo/ratios'
 import { conSplits } from './fuentes/historial'
 import { armarModelo, controlMovimientos, movimientosValidos, type Modelo } from './modelo'
 import * as precios from './precios'
@@ -237,6 +240,7 @@ function pintarCatalogo() {
 
 function pintarHojaArchivo() {
   pintarCarpeta()
+  pintarCarga()
   // Planilla
   const info = $('archivo-info')
   vaciar(info)
@@ -974,6 +978,176 @@ async function importar() {
   }
 }
 
+// ---------- carga y edición de movimientos ----------
+
+/** Hay carpeta con los archivos de la app: se puede cargar y editar. */
+const puedeCargar = () => !!(carpeta && tablasLeidas && !carpetaVacia)
+
+function contextoCarga(): ContextoCarga | null {
+  if (!puedeCargar()) return null
+  const l = tablasLeidas!
+  const catalogo = new Map<string, PapelCarga>()
+  for (const c of l.datos.catalogo) if (!c.conError && c.ticker && !catalogo.has(c.ticker)) catalogo.set(c.ticker, { ticker: c.ticker, empresa: c.empresa || c.ticker, ratio: c.ratio })
+  return {
+    hoy: hoyISO(),
+    catalogo,
+    movimientos: l.tablas.movimientos,
+    validos: l.datos.movimientos.map((m) => !m.conError),
+    precioCedear: (t, fecha) => {
+      // Como en la valuación: precio (en acciones de hoy) ÷ ratio vigente en esa fecha × CCL de esa fecha.
+      if (!modelo) return null
+      const p = modelo.fuentes.precio(t, fecha)
+      const ratio = modelo.catalogo.get(t)?.ratio
+      const ccl = modelo.ccl(fecha)
+      if (!p || !ratio || !ccl) return null
+      const r = ratioEn(ratio, cambiosDeRatio(modelo.movs.filter((m) => m.ticker === t)), fecha)
+      return r ? (p / r) * ccl : null
+    },
+    ccl: (fecha) => modelo?.ccl(fecha) ?? null,
+  }
+}
+
+const comisionPct = () => tablasLeidas?.tablas.ajustes.comisionPct ?? COMISION_INICIAL
+
+/**
+ * Escribe archivos de la app con el guardado seguro: permiso (un toque, si
+ * hace falta), nada cambió en la carpeta desde la última lectura,
+ * confirmación si un archivo tiene problemas en su línea de control.
+ * null = no se guardó (el usuario no confirmó).
+ */
+async function guardarEnCarpeta(armar: () => [NombreArchivo, string][]): Promise<string[] | null> {
+  const dir = carpeta
+  if (!dir || !tablasLeidas || !copia) throw new Error('No hay carpeta de datos con los archivos de la app.')
+  if (guardando) throw new Error('Hay otro guardado en curso: esperá a que termine.')
+  guardando = true
+  try {
+    await asegurarPermiso(dir)
+    pidePermiso = false
+    const cambio = await carpetaApp.cambiados(dir, copia)
+    if (cambio.length) {
+      aplicarCopia(await carpetaApp.leerCarpeta(dir, copia), true)
+      recalcular()
+      throw new Error(`${cambio.join(', ')} cambió en otro lado desde la última lectura: no se guardó nada. Se cargó la versión de la carpeta: revisá y volvé a guardar.`)
+    }
+    const archivos = armar()
+    const l = tablasLeidas
+    const bloqueados = archivos.map(([n]) => n).filter((n) => l.control[n]?.length)
+    if (
+      bloqueados.length &&
+      !confirm(
+        `${bloqueados.map((n) => `${n}: ${(l.control[n] ?? []).map(textoProblema).join('; ')}`).join('\n')}.\n\nAl guardar se vuelve a escribir sin lo que está después de la línea de control (antes se guarda una copia en ${carpetaApp.SUBCARPETA}/). ¿Guardar igual?`,
+      )
+    )
+      return null
+    const copias = await guardarArchivos(dir, archivos)
+    errorLectura = ''
+    return copias
+  } finally {
+    guardando = false
+    pintar()
+  }
+}
+
+const movimientosLeidos = () => tablasLeidas?.tablas.movimientos ?? []
+
+async function guardarMovimiento(cambio: { mov?: MovApp; borrar?: string }): Promise<string | null> {
+  const ctx = contextoCarga()
+  if (!ctx) throw new Error('No hay carpeta de datos con los archivos de la app.')
+  const anterior = ctx.movimientos.find((m) => m.id === (cambio.mov?.id ?? cambio.borrar))
+  let ratios: CambioRatioCatalogo[] = []
+  const copias = await guardarEnCarpeta(() => {
+    // Con lo leído recién (si algo cambió, guardarEnCarpeta ya avisó).
+    const c = contextoCarga()!
+    ratios = ratioCatalogoTras(c, cambio)
+    return archivosTras(tablasLeidas!, cambio, ratios)
+  })
+  if (copias === null) return null
+  // Verificación: el cambio está en lo que se volvió a leer.
+  const ahora = movimientosLeidos()
+  const ok = cambio.borrar
+    ? !ahora.some((m) => m.id === cambio.borrar)
+    : JSON.stringify(ahora.find((m) => m.id === cambio.mov!.id)) === JSON.stringify(cambio.mov)
+  if (!ok) throw new Error('Se escribió movimientos.csv, pero al releerlo el cambio no aparece igual. Revisá Ajustes › Carpeta de datos y restaurá una copia si hace falta.')
+  actualizarTodo()
+  const que = cambio.borrar ? `Borrado: ${resumenMov(anterior!)}` : `${anterior ? 'Guardado el cambio' : 'Guardado'}: ${resumenMov(cambio.mov!)}`
+  const ratio = ratios.map((r) => ` Ratio de ${r.ticker} en el catálogo: ${r.antes ? numero(r.antes, 4) : '—'}:1 → ${numero(r.despues, 4)}:1.`).join('')
+  return `${que}. Verificado.${ratio}`
+}
+
+const entornoCarga: EntornoCarga = {
+  contexto: contextoCarga,
+  comisionPct,
+  cclSugerido: (fecha) => {
+    const v = modelo?.ccl(fecha)
+    return v ? { valor: v, origen: fecha >= hoyISO() ? 'de hoy' : 'de esa fecha' } : null
+  },
+  guardar: guardarMovimiento,
+  alBorrar: (id) => {
+    const ctx = contextoCarga()
+    if (!ctx) return { errores: [], nota: '' }
+    const nota = ratioCatalogoTras(ctx, { borrar: id })
+      .map((r) => `El ratio de ${r.ticker} en el catálogo vuelve de ${r.antes ? numero(r.antes, 4) : '—'}:1 a ${numero(r.despues, 4)}:1.`)
+      .join(' ')
+    return { errores: erroresAlBorrar(ctx, id), nota }
+  },
+}
+
+function abrirCarga(mov?: MovApp, dentro = false) {
+  if (!puedeCargar()) return
+  const contenido = formularioMovimiento(entornoCarga, mov, dentro)
+  if (dentro) ir('carga', contenido)
+  else abrir('carga', contenido)
+}
+
+/** Botón «Cargar», Ajustes › Movimientos y Ajustes › Carga. */
+function pintarCarga() {
+  const si = puedeCargar()
+  $('btn-cargar').hidden = !si
+  $('movs-app').hidden = !si
+  $('movs-planilla').hidden = si
+  const input = $<HTMLInputElement>('input-comision')
+  input.disabled = !si
+  if (document.activeElement !== input) input.value = numeroForm(comisionPct())
+  if (!si) $('fila-comision').textContent = 'Se guarda en la carpeta de datos'
+  else if (!$('fila-comision').dataset.mensaje) $('fila-comision').textContent = 'Para compras y ventas nuevas'
+  if (!si) return
+  const l = tablasLeidas!
+  const linea = new Map(l.datos.movimientos.map((m, i) => [m.fila, i]))
+  const errores = new Map<number, string[]>()
+  for (const e of l.datos.errores) {
+    if (e.hoja !== 'movimientos.csv' || !linea.has(e.fila)) continue
+    const i = linea.get(e.fila)!
+    errores.set(i, [...(errores.get(i) ?? []), `${e.columna}: ${e.mensaje}`])
+  }
+  pintarListaMovimientos(contextoCarga(), `${copia?.leidoEn}|${l.tablas.movimientos.length}`, errores)
+}
+
+async function guardarComision() {
+  const input = $<HTMLInputElement>('input-comision')
+  const fila = $('fila-comision')
+  const v = leerNumeroForm(input.value)
+  const decir = (texto: string, clase: string) => {
+    fila.textContent = texto
+    fila.className = clase
+    fila.dataset.mensaje = '1'
+  }
+  if (v === null || Number.isNaN(v) || v < 0 || v >= 20) {
+    decir('Tiene que ser un número entre 0 y 20.', 'error')
+    input.value = numeroForm(comisionPct())
+    return
+  }
+  if (v === comisionPct()) return
+  try {
+    const copias = await guardarEnCarpeta(() => [['ajustes.csv', ajustesConComision(tablasLeidas!, v)]])
+    if (copias === null) decir('No se guardó.', '')
+    else if (comisionPct() !== v) throw new Error('al releer ajustes.csv la comisión no es la guardada')
+    else decir(`Guardada y verificada: ${numeroForm(v)}%. No cambia los movimientos ya cargados.`, 'mensaje ok')
+  } catch (e) {
+    decir(`No se guardó: ${mensajeDe(e)}`, 'error')
+  }
+  input.value = numeroForm(comisionPct())
+}
+
 // ---------- fuentes ----------
 
 function actualizarTodo() {
@@ -1061,6 +1235,10 @@ async function iniciar() {
     pintarHojaArchivo()
     if (pagina === 'respaldo') cargarRespaldo()
     if (pagina === 'importar') prepararImportar()
+    if (pagina === 'movimientos') {
+      invalidarLista()
+      pintarCarga()
+    }
   })
   ocultarDiagnostico()
   registrarServiceWorker($('aviso-version'), $<HTMLButtonElement>('btn-actualizar-version'))
@@ -1116,8 +1294,18 @@ async function iniciar() {
     inputImportar.value = ''
     if (f) await leerExcelImportar(f)
   })
+  // Carga y edición de movimientos.
+  $('btn-cargar').addEventListener('click', () => abrirCarga())
+  $('btn-cargar-lista').addEventListener('click', () => abrirCarga(undefined, true))
+  iniciarListaMovimientos(pintarCarga)
+  $('input-comision').addEventListener('change', guardarComision)
   $('sheet').addEventListener('click', (e) => {
     const t = e.target as Element
+    const mv = t.closest<HTMLElement>('[data-mov]')
+    if (mv) {
+      const m = movimientosLeidos().find((x) => x.id === mv.dataset.mov)
+      if (m) abrirCarga(m, true)
+    }
     const re = t.closest<HTMLElement>('[data-reescribir]')
     if (re) reescribir(re.dataset.reescribir as NombreArchivo)
     const rs = t.closest<HTMLElement>('[data-restaurar]')
