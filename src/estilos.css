@@ -170,3 +170,4 @@ ul.errores{padding-left:18px;font-size:.85rem}
 .ver-todos summary::after{content:"›";margin-left:6px;transform:rotate(90deg);transition:transform .15s}
 .ver-todos[open] summary::after{transform:rotate(-90deg)}
 .pie:has(.ver-todos[open]){align-items:flex-start}
+.pasos{margin:6px 0 0;padding-left:0;list-style:none}.pasos li{margin:4px 0;font-size:13px}

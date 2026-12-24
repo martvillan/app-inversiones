@@ -14,6 +14,7 @@ import { mezclar, rellenoEfectivo, SPY, tickersAPedir } from './relleno'
 import { iniciarAnalisis, pintarAnalisis } from './ui/analisis'
 import { detalle, listaVentas, ordenPapeles, pintarCartera } from './ui/cartera'
 import { iniciarDeslizar } from './ui/deslizar'
+import * as pruebaEscritura from './pruebaEscritura'
 import { iniciarDividendos, pintarDividendos } from './ui/dividendos'
 import { $, h, textoError, vaciar } from './ui/dom'
 import { cargarPrefs, guardarPrefs, prefs, type Pestana } from './ui/estado'
@@ -483,6 +484,43 @@ async function avanzar() {
   }
 }
 
+// ---------- prueba de escritura (temporal) ----------
+
+function iniciarPruebaEscritura() {
+  const nuevo = $<HTMLButtonElement>('btn-prueba-escritura')
+  const existente = $<HTMLButtonElement>('btn-prueba-existente')
+  const lista = $('prueba-pasos')
+  const mostrar = (p: pruebaEscritura.Paso) =>
+    lista.append(h('li', p.ok ? undefined : 'error', h('b', undefined, `${p.n}. ${p.nombre}: `), p.texto))
+  const correr = (metodo: pruebaEscritura.Metodo) => {
+    // El selector se abre ya, en el mismo toque (sin await antes).
+    const paso1 = metodo === 'nuevo' ? pruebaEscritura.crearArchivo() : pruebaEscritura.elegirExistente()
+    nuevo.disabled = existente.disabled = true
+    vaciar(lista)
+    $('prueba-metodo').textContent = `Método: ${pruebaEscritura.METODOS[metodo]}.`
+    const nombre1 = metodo === 'nuevo' ? pruebaEscritura.NOMBRES[0] : 'Elegir un archivo existente y pedir permiso de escritura'
+    void paso1
+      .then(async (r) => {
+        if ('error' in r) {
+          mostrar({ n: 1, nombre: nombre1, ok: false, texto: r.error })
+          for (let n = 2; n <= 4; n++) mostrar({ n, nombre: pruebaEscritura.NOMBRES[n - 1], ok: false, texto: 'No se hizo (falló el paso 1).' })
+          // Sin showSaveFilePicker o si falló: se ofrece la alternativa.
+          if (metodo === 'nuevo' && !r.cancelado) existente.hidden = $('prueba-ayuda').hidden = false
+          return
+        }
+        mostrar({ n: 1, nombre: nombre1, ok: true, texto: `OK. Archivo «${r.h.name}».` })
+        await pruebaEscritura.pasosEscritura(r.h, mostrar)
+      })
+      .catch((e) => lista.append(h('li', 'error', `Error inesperado: ${pruebaEscritura.textoError(e)}`)))
+      .finally(() => (nuevo.disabled = existente.disabled = false))
+  }
+  nuevo.addEventListener('click', () => {
+    existente.hidden = $('prueba-ayuda').hidden = true
+    correr('nuevo')
+  })
+  existente.addEventListener('click', () => correr('existente'))
+}
+
 // ---------- inicio ----------
 
 async function iniciar() {
@@ -532,6 +570,7 @@ async function iniciar() {
     requestAnimationFrame(() => ($('errores').hidden ? $('archivo-mensaje') : $('errores')).scrollIntoView({ block: 'start' }))
   })
 
+  iniciarPruebaEscritura()
   $('tema').addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('[data-tema]')
     if (!b) return

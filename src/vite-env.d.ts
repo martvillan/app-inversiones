@@ -17,3 +17,12 @@ interface OpenFilePickerOptions {
 interface Window {
   showOpenFilePicker?(o?: OpenFilePickerOptions): Promise<FileSystemFileHandle[]>
 }
+interface SaveFilePickerOptions {
+  suggestedName?: string
+  excludeAcceptAllOption?: boolean
+  id?: string
+  types?: { description?: string; accept: Record<string, string[]> }[]
+}
+interface Window {
+  showSaveFilePicker?(o?: SaveFilePickerOptions): Promise<FileSystemFileHandle>
+}

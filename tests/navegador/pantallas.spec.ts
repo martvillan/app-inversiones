@@ -620,3 +620,240 @@ test('detalle: al deslizar se mantiene la altura (o queda abajo del todo); desde
   expect(await scroll()).toBe(0)
   expect(errores).toEqual([])
 })
+
+// ---------- prueba de escritura (temporal) ----------
+// Los selectores se simulan con archivos reales del sistema de archivos
+// privado del navegador (OPFS): admiten createWritable y se guardan en
+// IndexedDB, así que la escritura y el permiso guardado son reales.
+
+/** Crea (o reemplaza) un archivo en OPFS. */
+const archivoOPFS = (page: Page, nombre: string, contenido: string) =>
+  page.evaluate(
+    async ([n, c]) => {
+      const h = await (await navigator.storage.getDirectory()).getFileHandle(n, { create: true })
+      const w = await h.createWritable()
+      await w.write(c)
+      await w.close()
+    },
+    [nombre, contenido] as const,
+  )
+const leerOPFS = (page: Page, nombre: string) =>
+  page.evaluate(async (n) => {
+    const f = await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()
+    return { texto: await f.text(), tamano: f.size }
+  }, nombre)
+
+/** showSaveFilePicker simulado: crea «prueba-escritura.csv» en OPFS. */
+async function simularGuardar(page: Page, modo: 'ok' | 'cancelar' | 'falla' | 'no-existe' = 'ok') {
+  await page.addInitScript((m) => {
+    const w = window as unknown as Record<string, unknown>
+    if (m === 'no-existe') {
+      // Chromium de escritorio lo trae: se borra para simular un navegador sin él.
+      delete w.showSaveFilePicker
+      delete (Window.prototype as unknown as Record<string, unknown>).showSaveFilePicker
+      return
+    }
+    w.showSaveFilePicker = async (o: { suggestedName: string }) => {
+      if (m === 'cancelar') throw new DOMException('The user aborted a request.', 'AbortError')
+      if (m === 'falla') throw new DOMException('Simulated failure.', 'SecurityError')
+      return (await navigator.storage.getDirectory()).getFileHandle(o.suggestedName, { create: true })
+    }
+  }, modo)
+}
+
+/** showOpenFilePicker simulado (después de cargar la planilla): devuelve el archivo de OPFS indicado. */
+async function simularAbrir(page: Page, nombre: string, permiso: 'granted' | 'denied' = 'granted') {
+  await page.evaluate(
+    ([n, p]) => {
+      ;(window as unknown as Record<string, unknown>).showOpenFilePicker = async () => {
+        const h = await (await navigator.storage.getDirectory()).getFileHandle(n)
+        if (p !== 'granted') Object.defineProperty(h, 'requestPermission', { value: async () => p })
+        return [h]
+      }
+    },
+    [nombre, permiso] as const,
+  )
+}
+
+async function abrirPrueba(page: Page) {
+  await page.click('#btn-archivo')
+  await page.locator('#btn-prueba-escritura').scrollIntoViewIfNeeded()
+}
+const pasos = (page: Page) => page.locator('#prueba-pasos li')
+const esperarPasos = async (page: Page) => {
+  await expect(pasos(page)).toHaveCount(4)
+  await expect(page.locator('#btn-prueba-escritura')).toBeEnabled()
+}
+
+test('prueba de escritura: crea el archivo, escribe, pisa sin restos y lo vuelve a abrir', async ({ page }, info) => {
+  test.skip(info.project.name !== 'escritorio', 'una vez alcanza')
+  const { errores } = await preparar(page)
+  await simularGuardar(page)
+  await cargarPlanilla(page)
+  await abrirPrueba(page)
+  const planilla = await page.locator('#archivo-info').textContent()
+  await page.click('#btn-prueba-escritura')
+  await esperarPasos(page)
+  await expect(page.locator('#prueba-metodo')).toHaveText('Método: crear archivo nuevo (showSaveFilePicker).')
+  const t = await pasos(page).allInnerTexts()
+  expect(t[0]).toBe('1. Crear el archivo: OK. Archivo «prueba-escritura.csv».')
+  expect(t[1]).toMatch(/^2\. Escribir 1\.000 líneas y releer: OK\. 1\.000 líneas, \d+ bytes\.$/)
+  expect(t[2]).toMatch(/^3\. Escribir encima 10 líneas y releer: OK\. 10 líneas, \d+ bytes, sin restos\.$/)
+  expect(t[3]).toMatch(/^4\. Cerrar, volver a abrir con el permiso guardado y releer: OK\. Permiso guardado: concedido\. 10 líneas, \d+ bytes\.$/)
+  await expect(pasos(page).filter({ has: page.locator('xpath=self::li[contains(@class,"error")]') })).toHaveCount(0)
+  // El archivo quedó exactamente con las 10 líneas (encabezado + 10).
+  const f = await leerOPFS(page, 'prueba-escritura.csv')
+  expect(f.texto.split('\n')).toHaveLength(12)
+  expect(f.tamano).toBe(Buffer.byteLength(f.texto))
+  // La planilla no se tocó: misma lectura y ningún handle de planilla guardado.
+  await expect(page.locator('#archivo-info')).toHaveText(planilla!)
+  expect(await page.evaluate(() => new Promise((r) => {
+    const q = indexedDB.open('app-inversiones')
+    q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('archivo-handle'); g.onsuccess = () => r(g.result ?? null) }
+  }))).toBeNull()
+  await captura(page, '12-prueba-escritura', false)
+  expect(errores).toEqual([])
+})
+
+test('prueba de escritura: detecta restos si la escritura no vacía el archivo', async ({ page }, info) => {
+  test.skip(info.project.name !== 'escritorio', 'una vez alcanza')
+  await preparar(page)
+  await simularGuardar(page)
+  // Un navegador que conservara lo anterior al escribir encima.
+  await page.addInitScript(() => {
+    const original = FileSystemFileHandle.prototype.createWritable
+    FileSystemFileHandle.prototype.createWritable = function () {
+      return original.call(this, { keepExistingData: true })
+    }
+  })
+  await cargarPlanilla(page)
+  await abrirPrueba(page)
+  await page.click('#btn-prueba-escritura')
+  await esperarPasos(page)
+  const t = await pasos(page).allInnerTexts()
+  expect(t[1]).toContain('OK')
+  expect(t[2]).toMatch(/^3\. Escribir encima 10 líneas y releer: Error: Quedaron restos o el contenido no coincide: se esperaban \d+ bytes \(11 líneas\) y se leyeron \d+ bytes \(\d+ líneas\)/)
+  expect(t[3]).toBe('4. Cerrar, volver a abrir con el permiso guardado y releer: No se hizo (falló el paso 3).')
+  await expect(pasos(page).nth(2)).toHaveClass('error')
+})
+
+test('prueba de escritura: sin showSaveFilePicker, error y se ofrece la alternativa', async ({ page }, info) => {
+  test.skip(info.project.name !== 'escritorio', 'una vez alcanza')
+  await preparar(page)
+  await simularGuardar(page, 'no-existe')
+  await cargarPlanilla(page)
+  await abrirPrueba(page)
+  await page.click('#btn-prueba-escritura')
+  await esperarPasos(page)
+  expect(await pasos(page).allInnerTexts()).toEqual([
+    '1. Crear el archivo: Este navegador no permite crear archivos (no tiene showSaveFilePicker).',
+    '2. Escribir 1.000 líneas y releer: No se hizo (falló el paso 1).',
+    '3. Escribir encima 10 líneas y releer: No se hizo (falló el paso 1).',
+    '4. Cerrar, volver a abrir con el permiso guardado y releer: No se hizo (falló el paso 1).',
+  ])
+  // Se ofrece la alternativa.
+  await expect(page.locator('#btn-prueba-existente')).toBeVisible()
+  await expect(page.locator('#prueba-ayuda')).toBeVisible()
+})
+
+test('prueba de escritura: cancelar no ofrece la alternativa; un error sí', async ({ page }, info) => {
+  test.skip(info.project.name !== 'escritorio', 'una vez alcanza')
+  await preparar(page)
+  await simularGuardar(page, 'cancelar')
+  await cargarPlanilla(page)
+  await abrirPrueba(page)
+  await page.click('#btn-prueba-escritura')
+  await esperarPasos(page)
+  await expect(pasos(page).first()).toHaveText('1. Crear el archivo: Cancelado.')
+  await expect(page.locator('#btn-prueba-existente')).toBeHidden()
+  await page.evaluate(() => {
+    ;(window as unknown as Record<string, unknown>).showSaveFilePicker = async () => {
+      throw new DOMException('Simulated failure.', 'SecurityError')
+    }
+  })
+  await page.click('#btn-prueba-escritura')
+  await esperarPasos(page)
+  await expect(pasos(page).first()).toHaveText('1. Crear el archivo: SecurityError: Simulated failure.')
+  await expect(page.locator('#btn-prueba-existente')).toBeVisible()
+})
+
+test('prueba de escritura, alternativa: archivo existente con permiso de escritura y rechazos', async ({ page }, info) => {
+  test.skip(info.project.name !== 'escritorio', 'una vez alcanza')
+  const { errores } = await preparar(page)
+  await simularGuardar(page, 'no-existe')
+  await cargarPlanilla(page)
+  await abrirPrueba(page)
+  await page.click('#btn-prueba-escritura')
+  await esperarPasos(page)
+  const existente = page.locator('#btn-prueba-existente')
+  const primero = pasos(page).first()
+
+  // .xlsx: rechazado, sin escribir.
+  await archivoOPFS(page, 'Cartera.XLSX', 'no es una planilla de verdad')
+  await simularAbrir(page, 'Cartera.XLSX')
+  await existente.click()
+  await esperarPasos(page)
+  await expect(primero).toHaveText('1. Elegir un archivo existente y pedir permiso de escritura: «Cartera.XLSX» es una planilla .xlsx: no se usa para la prueba.')
+  expect((await leerOPFS(page, 'Cartera.XLSX')).texto).toBe('no es una planilla de verdad')
+
+  // La planilla cargada (su handle guardado es el mismo archivo): rechazada.
+  await archivoOPFS(page, 'planilla.csv', '')
+  await page.evaluate(
+    () =>
+      new Promise<void>(async (r) => {
+        const h = await (await navigator.storage.getDirectory()).getFileHandle('planilla.csv')
+        const q = indexedDB.open('app-inversiones')
+        q.onsuccess = () => {
+          const tx = q.result.transaction('kv', 'readwrite')
+          tx.objectStore('kv').put(h, 'archivo-handle')
+          tx.oncomplete = () => r()
+        }
+      }),
+  )
+  await simularAbrir(page, 'planilla.csv')
+  await existente.click()
+  await esperarPasos(page)
+  await expect(primero).toHaveText('1. Elegir un archivo existente y pedir permiso de escritura: «planilla.csv» es la planilla cargada: no se usa para la prueba.')
+  expect((await leerOPFS(page, 'planilla.csv')).tamano).toBe(0)
+  await page.evaluate(
+    () =>
+      new Promise<void>((r) => {
+        const q = indexedDB.open('app-inversiones')
+        q.onsuccess = () => {
+          const tx = q.result.transaction('kv', 'readwrite')
+          tx.objectStore('kv').delete('archivo-handle')
+          tx.oncomplete = () => r()
+        }
+      }),
+  )
+
+  // CSV con otros datos: rechazado y queda igual.
+  await archivoOPFS(page, 'otros.csv', 'fecha,monto\n01/01/2026,100\n')
+  await simularAbrir(page, 'otros.csv')
+  await existente.click()
+  await esperarPasos(page)
+  await expect(primero).toContainText('«otros.csv» no está vacío y no es de una prueba anterior')
+  expect((await leerOPFS(page, 'otros.csv')).texto).toBe('fecha,monto\n01/01/2026,100\n')
+
+  // Permiso de escritura denegado.
+  await archivoOPFS(page, 'vacio.csv', '')
+  await simularAbrir(page, 'vacio.csv', 'denied')
+  await existente.click()
+  await esperarPasos(page)
+  await expect(primero).toHaveText('1. Elegir un archivo existente y pedir permiso de escritura: No se concedió el permiso de escritura (estado: denied).')
+
+  // CSV vacío con permiso: pasos 2 a 4 OK.
+  await simularAbrir(page, 'vacio.csv')
+  await existente.click()
+  await esperarPasos(page)
+  await expect(page.locator('#prueba-metodo')).toHaveText('Método: archivo existente (showOpenFilePicker con permiso de escritura).')
+  const t = await pasos(page).allInnerTexts()
+  expect(t[0]).toBe('1. Elegir un archivo existente y pedir permiso de escritura: OK. Archivo «vacio.csv».')
+  for (const x of t.slice(1)) expect(x).toContain(': OK.')
+  expect((await leerOPFS(page, 'vacio.csv')).texto.split('\n')).toHaveLength(12)
+  // Un archivo de una prueba anterior se puede volver a usar.
+  await existente.click()
+  await esperarPasos(page)
+  for (const x of await pasos(page).allInnerTexts()) expect(x).toContain(': OK.')
+  expect(errores).toEqual([])
+})

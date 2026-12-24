@@ -7,6 +7,7 @@ Referencia visual y de cálculo: `docs/prototipo.html` (datos inventados). Si al
 ## 1. Principios
 
 - **Solo lectura.** La app lee una planilla `.xlsx` que edita el usuario y nunca escribe en ella.
+  - Única escritura, temporal: el botón «Probar escritura de archivos» (sección 7, Configuración) escribe solo en un archivo de prueba aparte que el usuario crea o elige, con texto inventado. Rechaza la planilla y cualquier `.xlsx`.
 - **Privacidad.** Repo privado. Sin analíticas, sin cuentas de usuario, sin servidor propio de datos. Las operaciones del usuario no salen del dispositivo. A los servicios externos solo se les piden precios por ticker, nunca cantidades ni montos.
 - **Claves.** `FINNHUB_KEY` y `TIINGO_KEY` viven como secretos de Cloudflare Pages (Production y Preview). Nunca en el código, el repo, el navegador ni el chat.
 - **Sin dependencias externas en tiempo de ejecución** aparte de las fuentes de la sección 4. Librerías instaladas con npm e incluidas en el build. Nada desde CDN.
@@ -256,6 +257,15 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
   - OLED: fondo #000000; tarjetas y paneles apenas más claros (#0e0e11) con los bordes de siempre. Textos, acento, verde, rojo y gráficos no cambian.
   - La elección se guarda en el teléfono (almacenamiento local del navegador) y se aplica antes del primer dibujo al reabrir.
   - La barra de estado de Android toma el color del tema (#16161a u #000000).
+- **Probar escritura de archivos** (Configuración, temporal): verifica si el navegador permite que la app escriba un archivo del usuario. Muestra el método usado y el resultado de cada paso (OK o el error exacto); si un paso falla, los siguientes dicen «No se hizo».
+  1. **Crear:** pide crear «prueba-escritura.csv» (`showSaveFilePicker`; el usuario elige la carpeta). El archivo queda guardado en el navegador con una clave propia, distinta de la de la planilla.
+  2. **Escribir** 1.000 líneas de texto inventado, releer y comparar.
+  3. **Escribir encima** 10 líneas, releer y verificar que el contenido y el tamaño sean exactamente esos, sin restos de lo anterior.
+  4. **Cerrar y volver a abrir** el archivo con el permiso guardado (se lee de nuevo de IndexedDB, se consulta y, si hace falta, se pide el permiso de escritura) y releer.
+  - **Alternativa,** si `showSaveFilePicker` no existe o falla (no si se cancela): el botón «Elegir un archivo existente» abre `showOpenFilePicker` sobre un CSV vacío de prueba que el usuario creó antes, pide permiso de escritura y sigue con los pasos 2 a 4. Rechaza, sin escribir nada:
+    - un archivo `.xlsx`;
+    - la planilla cargada;
+    - un archivo que no esté vacío y no sea de una prueba anterior.
 
 ## 8. Pendiente
 
