@@ -44,24 +44,24 @@ function modelo(movs: Movimiento[], catalogo: ItemCatalogo[], hs: HistorialTicke
 const valorEn = (m: ReturnType<typeof modelo>, t: string, fecha: string) => recorrer(m.movs, fecha, m.fuentes).posiciones.get(t)!.valor
 
 describe('cambios de ratio y splits', () => {
-  // 1) Como BKNG: split 25:1 en EE.UU. (Tiingo ajusta desde el 6/4) y los
-  //    CEDEARs se acreditan el 17/4 (89 → 2.225). El ratio del CEDEAR no cambia (25).
-  //    Valor real: 89 CEDEARs ÷ 25 × 5.000 = 2.225 ÷ 25 × 200 = 17.800.
-  const bkng = () =>
+  // 1) Split 25:1 en EE.UU. (Tiingo ajusta desde el 9/3) y los CEDEARs se
+  //    acreditan el 23/3 (64 → 1.600). El ratio del CEDEAR no cambia (25).
+  //    Valor real: 64 CEDEARs ÷ 25 × 4.000 = 1.600 ÷ 25 × 160 = 10.240.
+  const splt = () =>
     modelo(
-      [compra('2025-10-09', 'BKNG', 89, 89 * 200 * 1000), compra('2026-04-17', 'BKNG', 2136, 0)],
-      [cat('BKNG', 25)],
-      [historial('BKNG', 5000, 200, ['2026-04-06', 25])],
-      { BKNG: 200, SPY: 500 },
+      [compra('2025-11-12', 'SPLT', 64, 64 * 160 * 1000), compra('2026-03-23', 'SPLT', 1536, 0)],
+      [cat('SPLT', 25)],
+      [historial('SPLT', 4000, 160, ['2026-03-09', 25])],
+      { SPLT: 160, SPY: 500 },
     )
 
   it('split con acreditación demorada: valor continuo antes, entre y después', () => {
-    const m = bkng()
-    for (const f of ['2025-10-31', '2026-03-31', '2026-04-05', '2026-04-06', '2026-04-10', '2026-04-16', '2026-04-17', '2026-04-30', HOY])
-      expect([f, valorEn(m, 'BKNG', f)]).toEqual([f, expect.closeTo(17800, 6)])
+    const m = splt()
+    for (const f of ['2025-11-30', '2026-02-28', '2026-03-08', '2026-03-09', '2026-03-13', '2026-03-20', '2026-03-23', '2026-03-31', HOY])
+      expect([f, valorEn(m, 'SPLT', f)]).toEqual([f, expect.closeTo(10240, 6)])
     // Cierres mensuales (evolución y resultado por período): sin saltos.
-    const valores = m.cierres.map((c) => c.posiciones.get('BKNG')!.valor)
-    for (const v of valores) expect(v).toBeCloseTo(17800, 6)
+    const valores = m.cierres.map((c) => c.posiciones.get('SPLT')!.valor)
+    for (const v of valores) expect(v).toBeCloseTo(10240, 6)
   })
 
   it('split y acreditación el mismo día', () => {
@@ -88,14 +88,14 @@ describe('cambios de ratio y splits', () => {
 
   it('sin los splits todavía (historial de una versión anterior): «Sin datos» antes del cambio', () => {
     const m = modelo(
-      [compra('2025-10-09', 'BKNG', 89, 89 * 200 * 1000), compra('2026-04-17', 'BKNG', 2136, 0)],
-      [cat('BKNG', 25)],
-      [historial('BKNG', 5000, 200, ['2026-04-06', 25], false)],
-      { BKNG: 200, SPY: 500 },
+      [compra('2025-11-12', 'SPLT', 64, 64 * 160 * 1000), compra('2026-03-23', 'SPLT', 1536, 0)],
+      [cat('SPLT', 25)],
+      [historial('SPLT', 4000, 160, ['2026-03-09', 25], false)],
+      { SPLT: 160, SPY: 500 },
     )
-    expect(valorEn(m, 'BKNG', '2026-03-31')).toBeNull()
-    expect(valorEn(m, 'BKNG', '2026-04-30')).toBeCloseTo(17800, 6)
-    expect(valorEn(m, 'BKNG', HOY)).toBeCloseTo(17800, 6)
+    expect(valorEn(m, 'SPLT', '2026-02-28')).toBeNull()
+    expect(valorEn(m, 'SPLT', '2026-03-31')).toBeCloseTo(10240, 6)
+    expect(valorEn(m, 'SPLT', HOY)).toBeCloseTo(10240, 6)
   })
 
   it('SPY con un split: equivalentes y dividendos en acciones de hoy', () => {
@@ -110,15 +110,15 @@ describe('cambios de ratio y splits', () => {
   })
 
   it('splits: factor posterior a una fecha y unión al sumar resultados', () => {
-    const h: HistorialTicker = { ticker: 'X', rangos: [], cierres: [], dividendos: [], splits: [['2024-06-10', 10], ['2026-04-06', 25]] }
+    const h: HistorialTicker = { ticker: 'X', rangos: [], cierres: [], dividendos: [], splits: [['2024-06-10', 10], ['2026-03-09', 25]] }
     expect(factorSplitsDesde(h, '2024-01-01')).toBe(250)
     expect(factorSplitsDesde(h, '2024-06-10')).toBe(25)
-    expect(factorSplitsDesde(h, '2026-04-06')).toBe(1)
+    expect(factorSplitsDesde(h, '2026-03-09')).toBe(1)
     // Un historial sin splits (versión anterior) se reemplaza al llegar una respuesta con splits.
     const viejo: HistorialTicker = { ticker: 'X', rangos: [{ desde: '2020-01-01', hasta: '2026-10-31' }], cierres: [['2026-10-30', 1]], dividendos: [] }
     expect(conSplits(viejo)).toBe(false)
-    const nuevo = sumarResultado(viejo, { ticker: 'X', desde: '2024-01-01', hasta: '2026-11-30' }, { cierres: [['2026-11-30', 2]], dividendos: [], splits: [['2026-04-06', 25]] })
-    expect(nuevo).toEqual({ ticker: 'X', rangos: [{ desde: '2024-01-01', hasta: '2026-11-30' }], cierres: [['2026-11-30', 2]], dividendos: [], splits: [['2026-04-06', 25]] })
+    const nuevo = sumarResultado(viejo, { ticker: 'X', desde: '2024-01-01', hasta: '2026-11-30' }, { cierres: [['2026-11-30', 2]], dividendos: [], splits: [['2026-03-09', 25]] })
+    expect(nuevo).toEqual({ ticker: 'X', rangos: [{ desde: '2024-01-01', hasta: '2026-11-30' }], cierres: [['2026-11-30', 2]], dividendos: [], splits: [['2026-03-09', 25]] })
   })
 })
 
@@ -126,9 +126,9 @@ describe('revisión de cambios de ratio (ventana del archivo)', () => {
   const m = (fecha: string, cantidad: number, montoARS: number) => ({ fecha, operacion: 'Compra' as const, cantidad, montoARS, comisionARS: 0 })
 
   it('split con demora: el ratio viejo calculado es el mismo', () => {
-    const r = revisarRatios([m('2025-10-09', 89, 1), m('2026-04-17', 2136, 0)], 25, [['2026-04-06', 25]])
+    const r = revisarRatios([m('2025-11-12', 64, 1), m('2026-03-23', 1536, 0)], 25, [['2026-03-09', 25]])
     expect(r.cambios).toEqual([
-      { fecha: '2026-04-17', antes: 89, despues: 2225, ratioNuevo: 25, ratioViejo: 25, split: { fecha: '2026-04-06', factor: 25 }, nota: 'Split 25:1 en EE.UU.; acreditado 11 días después.' },
+      { fecha: '2026-03-23', antes: 64, despues: 1600, ratioNuevo: 25, ratioViejo: 25, split: { fecha: '2026-03-09', factor: 25 }, nota: 'Split 25:1 en EE.UU.; acreditado 14 días después.' },
     ])
     expect(r.splitsSinCambio).toEqual([])
   })

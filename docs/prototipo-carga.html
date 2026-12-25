@@ -141,15 +141,15 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 let cat=[
  ['AAPL','APPLE INC','Tecnología','United States',20,272],['ABEV','AMBEV','Consumo','Brazil',1,2.4],['ACN','ACCENTURE plc','Tecnología','Ireland',75,262],
  ['ADP','AUTOMATIC DATA PROCESSING','Tecnología','United States',22,298],['AMZN','AMAZON.COM INC','Consumo','United States',144,226],['ASML','ASML HOLDING','Tecnología','Netherlands',146,1018],
- ['BABA','ALIBABA','Consumo','China',9,154],['BKNG','BOOKING HOLDINGS','Consumo','United States',700,192],['DIS','WALT DISNEY CO','Comunicación','United States',12,113],
+ ['BABA','ALIBABA','Consumo','China',9,154],['SPLT','PAPEL CON SPLIT','Consumo','United States',25,160],['DIS','WALT DISNEY CO','Comunicación','United States',12,113],
  ['GOOGL','ALPHABET INC','Comunicación','United States',58,311],['KO','COCA-COLA','Consumo','United States',5,70],['MA','MASTERCARD','Finanzas','United States',33,566],
  ['MELI','MERCADOLIBRE','Consumo','Argentina',120,2010],['META','META PLATFORMS','Comunicación','United States',24,668],['MSFT','MICROSOFT','Tecnología','United States',30,486],
  ['NU','NU HOLDINGS','Finanzas','Brazil',2,16.8],['UL','UNILEVER','Consumo','United Kingdom',3,62],['UNH','UNITED HEALTH GROUP','Salud','United States',33,347],
  ['UNP','UNION PACIFIC','Industria','United States',20,231],['V','VISA','Finanzas','United States',18,351]
 ].map(([t,e,s,p,r,u])=>({t,e,s,p,r,u}));
 let mov=[
- {id:1,f:'2025-10-09',op:'Compra',t:'BKNG',c:89,pr:7280,ccl:1480,co:3880,src:'x'},
- {id:2,f:'2026-04-17',op:'Ratio',t:'BKNG',c:2136,rn:700,src:'x'},
+ {id:1,f:'2025-11-12',op:'Compra',t:'SPLT',c:64,pr:6150,ccl:1500,co:4723,src:'x'},
+ {id:2,f:'2026-03-23',op:'Ratio',t:'SPLT',c:1536,rn:25,src:'x'},
  {id:3,f:'2026-05-21',op:'Compra',t:'ADP',c:1,pr:54250,ccl:1485,co:325,src:'x'},
  {id:4,f:'2026-09-15',op:'Dividendo',t:'UL',d:4,src:'x'},
  {id:5,f:'2026-10-15',op:'Dividendo',t:'ADP',d:1.97,src:'x'},
@@ -158,7 +158,7 @@ let mov=[
  {id:8,f:'2026-12-21',op:'Dividendo',t:'UL',d:3.94,src:'x'},
  {id:9,f:'2026-12-22',op:'Compra',t:'MSFT',c:4,pr:28050,ccl:1748,co:673,src:'a'}
 ];
-let tenencia={BKNG:2225,ADP:18,KO:60,DIS:30,MSFT:24,UL:24,AAPL:30,GOOGL:40,MELI:6,NU:110,V:12,MA:9,UNH:4,UNP:20,ACN:15,BABA:25,AMZN:60,ASML:5,META:12};
+let tenencia={SPLT:1600,ADP:18,KO:60,DIS:30,MSFT:24,UL:24,AAPL:30,GOOGL:40,MELI:6,NU:110,V:12,MA:9,UNH:4,UNP:20,ACN:15,BABA:25,AMZN:60,ASML:5,META:12};
 let relleno=['AAPL','AMD','AVGO','BRK.B','CAT','COST','CSCO','DELL','DIA','F','FXI','GS','HD','HIMS','HOOD','IEUR','IWM','JD','JPM','KO','LLY','LMT','MDLZ','MO','MRNA','MU','NFLX','NKE','NOW','NVO','PFE','PLTR','QQQ','RACE','TSLA','UBER','WMT','WTI','XLF'];
 let comPct=1.2, tema='OLED';
 const totMov=609, totCat=426;

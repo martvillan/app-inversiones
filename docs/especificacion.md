@@ -161,7 +161,7 @@ Solo con la carpeta de datos (con los archivos de la app). En un navegador sin e
     - Totales: monto, total con comisión (compra) o neto de comisión (venta) y en dólares.
   - **Dividendo:** el monto cobrado en dólares.
   - **Split o cambio de ratio:** CEDEARs recibidos (entero: positivo si te dieron CEDEARs, 0 si no cambió la cantidad, negativo en un reverse split; el botón «±» cambia el signo, porque los teclados numéricos no siempre tienen «−») y ratio nuevo (se propone el del catálogo; puede ser igual al anterior). Totales: CEDEARs antes → después, ratio viejo → nuevo y el split en EE.UU. que explica el cambio (= después ÷ antes × ratio viejo ÷ ratio nuevo: «split 2:1», «reverse split 1:10» o «sin split»). Los cuatro casos:
-    1. split en EE.UU., más CEDEARs y el ratio igual (como BKNG);
+    1. split en EE.UU., más CEDEARs y el ratio igual;
     2. cambio de ratio del CEDEAR, más CEDEARs, sin split en EE.UU.;
     3. split en EE.UU. y BYMA cambia el ratio, sin CEDEARs nuevos (0);
     4. reverse split: menos CEDEARs (negativo).

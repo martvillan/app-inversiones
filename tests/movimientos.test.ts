@@ -232,7 +232,7 @@ describe('archivos que se escriben', () => {
 })
 
 describe('ratio del catálogo al borrar un split', () => {
-  // KO: 6 CEDEARs; un split 2:1 en EE.UU. con 6 CEDEARs más y el ratio igual (5:1), como BKNG.
+  // KO: 6 CEDEARs; un split 2:1 en EE.UU. con 6 CEDEARs más y el ratio igual (5:1).
   const l = lectura([...MOV, ['m0007', '01/05/2026', 'Ratio', 'KO', '6', '', '', '', '', '5']])
   it('con el split de Tiingo de esa fecha, el ratio vuelve al de antes (5:1, no cambia)', () => {
     const ctx = { ...contexto(l), splitEn: () => 2 }
