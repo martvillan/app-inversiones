@@ -114,7 +114,7 @@ textarea:focus{border-color:var(--accent)}
     <div class="chip"><small>CCL</small>$ 1.751</div>
     <button class="ib" id="bAjustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </div>
-  <div class="panel"><div class="ph">Valor de la cartera</div><div class="big">u$s 15.044,20</div><div class="sub" style="font-size:.9rem">Pantalla principal sin cambios</div></div>
+  <div class="panel"><div class="ph">Valor de la cartera</div><div class="big">u$s 9.870,00</div><div class="sub" style="font-size:.9rem">Pantalla principal sin cambios</div></div>
   <p class="note">Prototipo con datos inventados.</p>
 </div>
 <button class="fab" id="bCargar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Cargar</button>
@@ -141,27 +141,27 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 let cat=[
  ['AAPL','APPLE INC','Tecnología','United States',20,272],['ABEV','AMBEV','Consumo','Brazil',1,2.4],['ACN','ACCENTURE plc','Tecnología','Ireland',75,262],
  ['ADP','AUTOMATIC DATA PROCESSING','Tecnología','United States',22,298],['AMZN','AMAZON.COM INC','Consumo','United States',144,226],['ASML','ASML HOLDING','Tecnología','Netherlands',146,1018],
- ['BABA','ALIBABA','Consumo','China',9,154],['SPLT','PAPEL CON SPLIT','Consumo','United States',25,160],['DIS','WALT DISNEY CO','Comunicación','United States',12,113],
+ ['BABA','ALIBABA','Consumo','China',9,154],['BKNG','BOOKING HOLDINGS','Consumo','United States',700,192],['DIS','WALT DISNEY CO','Comunicación','United States',12,113],
  ['GOOGL','ALPHABET INC','Comunicación','United States',58,311],['KO','COCA-COLA','Consumo','United States',5,70],['MA','MASTERCARD','Finanzas','United States',33,566],
  ['MELI','MERCADOLIBRE','Consumo','Argentina',120,2010],['META','META PLATFORMS','Comunicación','United States',24,668],['MSFT','MICROSOFT','Tecnología','United States',30,486],
  ['NU','NU HOLDINGS','Finanzas','Brazil',2,16.8],['UL','UNILEVER','Consumo','United Kingdom',3,62],['UNH','UNITED HEALTH GROUP','Salud','United States',33,347],
  ['UNP','UNION PACIFIC','Industria','United States',20,231],['V','VISA','Finanzas','United States',18,351]
 ].map(([t,e,s,p,r,u])=>({t,e,s,p,r,u}));
 let mov=[
- {id:1,f:'2025-11-12',op:'Compra',t:'SPLT',c:64,pr:6150,ccl:1500,co:4723,src:'x'},
- {id:2,f:'2026-03-23',op:'Ratio',t:'SPLT',c:1536,rn:25,src:'x'},
- {id:3,f:'2026-05-21',op:'Compra',t:'ADP',c:1,pr:54250,ccl:1485,co:325,src:'x'},
- {id:4,f:'2026-09-15',op:'Dividendo',t:'UL',d:4,src:'x'},
- {id:5,f:'2026-10-15',op:'Dividendo',t:'ADP',d:1.97,src:'x'},
+ {id:1,f:'2025-08-14',op:'Compra',t:'BKNG',c:40,pr:7100,ccl:1390,co:2270,src:'x'},
+ {id:2,f:'2026-03-10',op:'Ratio',t:'BKNG',c:960,rn:700,src:'x'},
+ {id:3,f:'2026-05-12',op:'Compra',t:'ADP',c:2,pr:51900,ccl:1460,co:830,src:'x'},
+ {id:4,f:'2026-09-15',op:'Dividendo',t:'UL',d:3.6,src:'x'},
+ {id:5,f:'2026-10-15',op:'Dividendo',t:'ADP',d:2.1,src:'x'},
  {id:6,f:'2026-11-03',op:'Compra',t:'KO',c:20,pr:24300,ccl:1702,co:2916,src:'x'},
  {id:7,f:'2026-12-02',op:'Venta',t:'DIS',c:5,pr:23100,ccl:1730,co:693,src:'x'},
- {id:8,f:'2026-12-21',op:'Dividendo',t:'UL',d:3.94,src:'x'},
+ {id:8,f:'2026-12-18',op:'Dividendo',t:'UL',d:1.85,src:'x'},
  {id:9,f:'2026-12-22',op:'Compra',t:'MSFT',c:4,pr:28050,ccl:1748,co:673,src:'a'}
 ];
-let tenencia={SPLT:1600,ADP:18,KO:60,DIS:30,MSFT:24,UL:24,AAPL:30,GOOGL:40,MELI:6,NU:110,V:12,MA:9,UNH:4,UNP:20,ACN:15,BABA:25,AMZN:60,ASML:5,META:12};
-let relleno=['AAPL','AMD','AVGO','BRK.B','CAT','COST','CSCO','DELL','DIA','F','FXI','GS','HD','HIMS','HOOD','IEUR','IWM','JD','JPM','KO','LLY','LMT','MDLZ','MO','MRNA','MU','NFLX','NKE','NOW','NVO','PFE','PLTR','QQQ','RACE','TSLA','UBER','WMT','WTI','XLF'];
+let tenencia={BKNG:1000,ADP:18,KO:60,DIS:30,MSFT:24,UL:24,AAPL:30,GOOGL:40,MELI:6,NU:110,V:12,MA:9,UNH:4,UNP:20,ACN:15,BABA:25,AMZN:60,ASML:5,META:12};
+let relleno=['AAPL','ADBE','AMD','BA','BAC','CAT','COST','CRM','CSCO','CVX','DE','GE','GS','HD','IBM','INTC','JNJ','JPM','LLY','LOW','MCD','MMM','MRK','NFLX','NKE','NVDA','ORCL','PEP','PFE','PG','QQQ','SBUX','SPOT','T','TSLA','TXN','UBER','VZ','WMT','XOM'];
 let comPct=1.2, tema='OLED';
-const totMov=609, totCat=426;
+const totMov=350, totCat=300;
 const byT=t=>cat.find(c=>c.t===t);
 const precioCedear=c=>c.u/c.r*CCL;
 
@@ -193,7 +193,7 @@ function vAjustes(){
   <div class="row"><div class="t"><b>Comisión</b><small>Se aplica a compras y ventas nuevas</small></div><div class="inp" style="width:110px;min-height:40px"><input id="iCom" inputmode="decimal" value="${n2.format(comPct)}" style="min-height:38px;width:100%;text-align:right"><span class="u">%</span></div></div>
  </div>
  <div class="sec">Archivos</div><div class="grp">
-  ${fila('arch','Carpeta de datos','Inversiones (Syncthing)')}
+  ${fila('arch','Carpeta de datos','Datos (Syncthing)')}
   ${fila('resp','Respaldo','Última copia: hoy 10:42')}
   ${fila('imp','Importar desde Excel',null)}
   <button class="row" id="bExp"><div class="t"><b>Exportar a Excel</b></div><span class="gt">›</span></button>
@@ -401,8 +401,8 @@ function vArch(){hoja('Carpeta de datos',`<div class="sec">Carpeta</div><div cla
  pie('<button class="btn" id="bC">Elegir otra carpeta</button>');$('#bC').onclick=()=>toast('Se abriría el selector de carpeta')}
 function vResp(){hoja('Respaldo',`<div class="sec">Copias</div><div class="grp">${['hoy 10:42','hoy 09:15','23/12/2026 18:30'].map((t,i)=>`<button class="row" data-i="${i}"><div class="t"><b>${t}</b><small>Antes de guardar: ${['Compra MSFT','Relleno','Papel RDDT'][i]}</small></div><span class="v">Restaurar</span></button>`).join('')}</div>`);
  $('#cuerpo').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{if(confirm('¿Volver a la copia de '+b.querySelector('b').textContent+'? Se pierde lo cargado después.'))guardado('Copia restaurada')})}
-function vImp(){hoja('Importar desde Excel',`<div class="grp" style="margin-top:14px"><div class="row"><div class="t"><b>0 - TRACKER - 21_12_26 - test.xlsx</b><small>Leído hoy 10:40</small></div></div></div>
- <div class="tot"><div><span>Movimientos</span><b>609</b></div><div><span>Papeles del catálogo</span><b>426</b></div><div><span>Relleno</span><b>39</b></div><div><span>Descartados</span><b>0</b></div></div>
+function vImp(){hoja('Importar desde Excel',`<div class="grp" style="margin-top:14px"><div class="row"><div class="t"><b>mi-planilla.xlsx</b><small>Leído hoy 10:40</small></div></div></div>
+ <div class="tot"><div><span>Movimientos</span><b>350</b></div><div><span>Papeles del catálogo</span><b>300</b></div><div><span>Relleno</span><b>40</b></div><div><span>Descartados</span><b>0</b></div></div>
  <div class="msg w" style="margin-top:12px">Reemplaza los datos de la app. Antes se guarda una copia de respaldo.</div>`);
  pie('<button class="btn" id="bE">Elegir otro Excel</button><button class="btn pri" id="bI">Importar</button>');$('#bE').onclick=()=>toast('Se abriría el selector de archivo');$('#bI').onclick=()=>{if(confirm('¿Importar y reemplazar los datos de la app?')){guardado('Importación');atras()}}}
 </script>
