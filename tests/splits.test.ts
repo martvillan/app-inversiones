@@ -43,7 +43,7 @@ interface Caso {
 }
 
 const CASOS: Caso[] = [
-  { nombre: '1. split 2:1 en EE.UU., 20 CEDEARs más y el ratio igual (como BKNG)', split: 2, recibidos: 20, ratioNuevo: 10 },
+  { nombre: '1. split 2:1 en EE.UU., 20 CEDEARs más y el ratio igual', split: 2, recibidos: 20, ratioNuevo: 10 },
   { nombre: '2. cambio de ratio del CEDEAR a 20:1, 20 CEDEARs más, sin split en EE.UU.', split: 1, recibidos: 20, ratioNuevo: 20 },
   { nombre: '3. split 2:1 en EE.UU. y BYMA cambia el ratio a 5:1, sin CEDEARs (0)', split: 2, recibidos: 0, ratioNuevo: 5 },
   { nombre: '4. reverse split 1:2 en EE.UU., 10 CEDEARs menos y el ratio igual', split: 0.5, recibidos: -10, ratioNuevo: 10 },
