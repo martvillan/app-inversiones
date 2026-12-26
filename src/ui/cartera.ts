@@ -198,7 +198,7 @@ function seccionDividendosPorAnio(m: Modelo, t: string) {
       'div',
       { id: 'div-anios' },
       ...anios.map((a) =>
-        h('div', { class: 'kv', 'data-anio': a.anio }, h('span', undefined, a.anio === m.hoy.slice(0, 4) ? `${a.anio} (en curso)` : a.anio), h('b', undefined, usd2(a.usd), h('small', 'sub', ` · ${a.rendimiento === null ? '—' : pct(a.rendimiento, false)}`))),
+        h('div', { class: 'kv', 'data-anio': a.anio }, h('span', undefined, a.anio), h('b', undefined, usd2(a.usd), h('small', 'sub', ` · ${a.rendimiento === null ? '—' : pct(a.rendimiento, false)}`))),
       ),
     ),
     h('p', 'cap', 'Rendimiento: dividendos del año ÷ costo de la posición al cierre de ese año (en el año en curso, el costo actual).'),

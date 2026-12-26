@@ -153,7 +153,7 @@ test('Dividendos: años, barras, calendario y tabla', async ({ page }) => {
   await expect(filas).toHaveCount(m0.size)
   const anios0 = [...m0.keys()].sort().reverse()
   for (const [i, y] of anios0.entries()) {
-    await expect(filas.nth(i).locator('span').first()).toHaveText(y === P.HOY.slice(0, 4) ? `${y} (en curso)` : y)
+    await expect(filas.nth(i).locator('span').first()).toHaveText(y)
     await expect(filas.nth(i).locator('b')).toHaveText(new RegExp(`^${u2(m0.get(y)!).replace(/[$.]/g, '\\$&')} · [\\d,]+%$`))
   }
   await page.waitForTimeout(400)

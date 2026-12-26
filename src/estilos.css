@@ -99,8 +99,8 @@ details[open].panel>summary::after{transform:rotate(-90deg)}
 .legend i.acento{background:var(--accent)}.legend i.spy{background:var(--spy)}.legend i.gris{background:var(--sub)}
 .readout{font-size:.86rem;margin-top:8px;min-height:2.6em;line-height:1.5}
 table{width:100%;border-collapse:collapse;font-size:.88rem}
-th{text-align:right;color:var(--sub);font-weight:600;font-size:.78rem;padding:8px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
-td{text-align:right;padding:10px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+th{text-align:center;color:var(--sub);font-weight:600;font-size:.78rem;padding:8px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{text-align:center;padding:10px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
 th:first-child,td:first-child{text-align:left;padding-left:0}
 th:last-child,td:last-child{padding-right:0}
 tr:last-child td{border-bottom:none}
@@ -169,7 +169,7 @@ button.row:active{background:var(--slot)}
 .resumen-importar{margin-top:12px}
 .resumen-importar .kv:first-child{border-top:none}
 #importar-origen{margin-top:10px}
-#tabla-descartados th,#tabla-descartados td{text-align:left;white-space:normal}
+#tabla-descartados th,#tabla-descartados td{white-space:normal}
 .botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .ajuste{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .boton{min-height:44px;padding:0 16px;border-radius:10px;background:var(--accent);color:#fff;font-weight:700}
@@ -181,11 +181,10 @@ pre{white-space:pre-wrap;word-break:break-all;background:var(--slot);border-radi
 ul.errores{padding-left:18px;font-size:.85rem}
 #tabla-errores td{white-space:normal}
 @media (max-width:440px){table{font-size:.8rem}th,td{padding-left:4px;padding-right:4px}th{font-size:.72rem}}
-#tabla-errores th,#tabla-errores td{text-align:left}
 /* Control de movimientos (ventana del archivo) */
 .control summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px}
 .control summary span{font-weight:400}
-#tabla-control th,#tabla-control td{text-align:left;white-space:normal}
+#tabla-control th,#tabla-control td{white-space:normal}
 #tabla-control tr.descartada td{color:var(--del)}
 #tabla-control tr.ignorada td{color:var(--sub)}
 .ver-todos summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600;list-style:none}
@@ -284,3 +283,14 @@ body:has(.ov.show) .fab{display:none}
 #v-dividendos .ch{user-select:none;-webkit-user-select:none}
 /* Por año: el rendimiento en el mismo renglón, como en el detalle de un papel. */
 #calendario .mv b small{display:inline;font-size:smaller;font-weight:400}
+/* Por papel: encabezados para ordenar. El lugar de la flecha está siempre reservado, a los dos lados del texto, que queda centrado. */
+#tabla-div th{padding:0}
+#tabla-div th button{position:relative;width:100%;min-height:44px;padding:0 13px;text-align:center;font-weight:600;white-space:nowrap}
+#tabla-div th:first-child button{padding-left:0;text-align:left}
+#tabla-div th[aria-sort$="ending"] button{color:var(--text)}
+#tabla-div .flecha{position:absolute;width:13px;text-align:center;color:var(--accent)}
+#tabla-div td:last-child{padding-right:6px}
+/* La columna del papel, a la izquierda; las demás, centradas (acá el papel es la segunda). */
+#tabla-control :is(th,td):first-child,#tabla-descartados :is(th,td):first-child{text-align:center}
+#tabla-control :is(th,td):nth-child(2),#tabla-descartados :is(th,td):nth-child(2){text-align:left}
+@media (max-width:440px){#tabla-div th button{padding:0 9px}#tabla-div .flecha{width:9px}#tabla-div td{padding-left:3px;padding-right:3px}#tabla-div :is(th,td):first-child{padding-left:0}}

@@ -2,7 +2,7 @@
 // Dividendos, que coinciden entre sí y con los movimientos. Datos inventados.
 import { describe, expect, it } from 'vitest'
 import { instantaneas } from '../src/calculo/cierres'
-import { dividendosEInvertido, dividendosPorAnio, papelQueMasCobro, rendimiento12Meses, tablaDividendos } from '../src/calculo/dividendos'
+import { dividendosEInvertido, dividendosPorAnio, ordenarPapeles, papelQueMasCobro, rendimiento12Meses, tablaDividendos } from '../src/calculo/dividendos'
 import { ordenar, recorrer, type Fuentes, type Mov } from '../src/calculo/historia'
 
 const HOY = '2026-08-15'
@@ -155,5 +155,27 @@ describe('gráficos «Total por año» y «Por papel y año»', () => {
     const solo = entrada([compra('2024-01-10', 'KO', 2, 100)])
     expect(dividendosEInvertido(solo)).toEqual([])
     expect(papelQueMasCobro(solo.movs)).toBeNull()
+  })
+})
+
+describe('orden de la tabla «Por papel»', () => {
+  const f = (ticker: string, total: number | null, meses: number | null, rendimiento: number | null) => ({ ticker, total, meses, rendimiento })
+  // B y C empatan en todo (C, con el ruido de sumar decimales); D y E no tienen rendimiento.
+  const FILAS = [f('E', 5, 0, null), f('C', 0.1 + 0.2, 0.1 + 0.2, 0.05), f('A', 10.001, 1, 0.0501), f('B', 0.3, 0.3, 0.05), f('D', 10.002, 2, null)]
+  const orden = (...a: [Parameters<typeof ordenarPapeles>[1], boolean]) => ordenarPapeles(FILAS, ...a).map((x) => x.ticker).join('')
+  it('cada columna en los dos sentidos: valor exacto, empates A-Z y «—» al final', () => {
+    expect(orden('papel', false)).toBe('ABCDE')
+    expect(orden('papel', true)).toBe('EDCBA')
+    expect(orden('total', false)).toBe('DAEBC')
+    expect(orden('total', true)).toBe('BCEAD')
+    expect(orden('meses', false)).toBe('DABCE')
+    expect(orden('meses', true)).toBe('EBCAD')
+    expect(orden('rendimiento', false)).toBe('ABCDE') // 5,01% y 5,00% se ven iguales
+    expect(orden('rendimiento', true)).toBe('BCADE')
+  })
+  it('sin dato en total o 12 meses, también al final; no cambia la lista original', () => {
+    const filas = [f('X', null, null, null), f('Y', 1, 1, 1)]
+    for (const c of ['total', 'meses'] as const) for (const i of [false, true]) expect(ordenarPapeles(filas, c, i).map((x) => x.ticker)).toEqual(['Y', 'X'])
+    expect(filas[0].ticker).toBe('X')
   })
 })

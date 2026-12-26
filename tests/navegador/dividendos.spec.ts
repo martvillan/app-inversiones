@@ -1,7 +1,7 @@
 // Gráficos de columnas de la pestaña Dividendos (especificación, 6.3), con datos inventados.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { planillaDe, TITULOS_CAT, TITULOS_MOV } from '../generar'
-import { captura, cargarDatos, preparar } from './ayudantes'
+import { abrirAjustes, captura, cargarDatos, preparar } from './ayudantes'
 
 // KO cobra de 2022 a 2026 (salvo 2023); XOM, el que más cobró, se vendió en 2025; T se compró en 2025.
 const compra = (f: string, t: string, usd: number, q = 10) => [f, 1000, t, (usd * 1000) / q, q, 0, 'Compra', '']
@@ -81,7 +81,7 @@ test('Dividendos: orden de las tarjetas, datos de los dos gráficos y coincidenc
   const comprobar = async (g: Grafico, celdas: string[], invertido: string[], rendimiento?: string[]) => {
     for (const [i, y] of ANIOS.entries()) {
       await tocar(page, g, y)
-      await expect(page.locator(g.lectura).locator('> b')).toHaveText(y === '2026' ? '2026 (en curso)' : y)
+      await expect(page.locator(g.lectura).locator('> b')).toHaveText(y)
       const k = ['2026', '2025', '2024', '2022'].indexOf(y)
       expect(await renglones(page.locator(g.lectura))).toEqual([['Dividendos', k < 0 ? '—' : celdas[k]], [y === '2026' ? 'Invertido hoy' : 'Invertido al 31/12', invertido[i]], ...(rendimiento ? [['Rendimiento', rendimiento[i]]] : [])])
     }
@@ -92,6 +92,8 @@ test('Dividendos: orden de las tarjetas, datos de los dos gráficos y coincidenc
   await expect(page.locator('#div-papel')).toContainText('Exxon Mobil')
   await comprobar(B, await fila('tr[data-ticker="XOM"]'), ['u$s 2.000,00', 'u$s 2.000,00', 'u$s 2.000,00', 'u$s 0,00', 'u$s 0,00'])
   await captura(page, 'graficos-todos')
+
+  await expect(page.locator('#v-dividendos')).not.toContainText('en curso')
 
   // Con un año elegido arriba: calendario como siempre, sin «Total por año»; «Por papel y año», completo.
   await page.click('#anios [data-anio="2025"]')
@@ -310,3 +312,87 @@ for (const tema of ['oscuro', 'oled'])
     await captura(page, `graficos-${tema}`)
     expect(errores).toEqual([])
   })
+
+test('Dividendos: ordenar la tabla «Por papel» con los encabezados', async ({ page }) => {
+  // Montos grandes en pesos, para comprobar también los anchos.
+  const { errores } = await abrirDividendos(page, [...MOV, compra('05/01/2026', 'XOM', 30), div('01/05/2026', 'KO', '980,5'), div('01/06/2026', 'T', '1500')])
+  const tickers = () => page.locator('#tabla-div-filas tr').evaluateAll((f) => f.map((x) => x.getAttribute('data-ticker')).join(' '))
+  const cab = (c: string) => page.locator(`#tabla-div [data-orden-div="${c}"]`)
+  const sentidos = () => page.locator('#tabla-div th').evaluateAll((l) => l.map((x) => x.getAttribute('aria-sort')))
+  const anchos = () => page.locator('#tabla-div th').evaluateAll((l) => l.map((x) => Math.round(x.getBoundingClientRect().width * 10)))
+  // Total: T 1.504,25, KO 1.047,50, XOM 130,50. 12 meses: XOM no cobró. Rendimiento: T 1500/300, KO 1002,5/1500, XOM «—».
+  expect(await tickers()).toBe('KO T XOM')
+  expect(await sentidos()).toEqual(['ascending', 'none', 'none', 'none'])
+  await expect(cab('papel')).toHaveText('Papel↑')
+  const w0 = await anchos()
+  const tocarYVer = async (c: string, orden: string, texto: string) => {
+    await cab(c).click()
+    expect(await tickers()).toBe(orden)
+    await expect(cab(c)).toHaveText(texto)
+    expect(await anchos()).toEqual(w0)
+  }
+  await tocarYVer('papel', 'XOM T KO', 'Papel↓')
+  await tocarYVer('total', 'T KO XOM', 'Total↓')
+  await tocarYVer('total', 'XOM KO T', 'Total↑')
+  await tocarYVer('meses', 'T KO XOM', '12 meses↓')
+  await tocarYVer('meses', 'XOM KO T', '12 meses↑')
+  await tocarYVer('rendimiento', 'T KO XOM', 'Rendimiento↓')
+  await tocarYVer('rendimiento', 'KO T XOM', 'Rendimiento↑') // «—» al final también al revés
+  await expect(page.locator('#tabla-div-filas tr').last().locator('td').last()).toHaveText('—')
+  expect(await sentidos()).toEqual(['none', 'none', 'none', 'ascending'])
+
+  // Se mantiene al cambiar de moneda, de año y al volver a abrir la app.
+  await page.click('#moneda [data-moneda="ARS"]')
+  await page.click('#anios [data-anio="2025"]')
+  expect(await tickers()).toBe('KO T XOM')
+  await expect(cab('rendimiento')).toHaveText('Rendimiento↑')
+  await page.reload()
+  await expect(cab('rendimiento')).toHaveText('Rendimiento↑')
+  expect(await tickers()).toBe('KO T XOM')
+
+  // Con el teclado, sin perder el foco; zona táctil de 44 px.
+  await cab('total').focus()
+  await page.keyboard.press('Enter')
+  await expect(cab('total')).toBeFocused()
+  expect(await tickers()).toBe('T KO XOM')
+  await page.keyboard.press('Space')
+  expect(await tickers()).toBe('XOM KO T')
+  for (const c of ['papel', 'total', 'meses', 'rendimiento']) expect((await cab(c).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+
+  // En un celular angosto, en $, entra todo y la flecha no pisa el texto ni se corta.
+  if (test.info().project.name === 'android') await page.setViewportSize({ width: 360, height: 740 })
+  const w1 = await anchos()
+  for (const c of ['papel', 'total', 'meses', 'rendimiento']) {
+    await cab(c).click()
+    expect(await anchos()).toEqual(w1)
+    expect(await cab(c).evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true)
+  }
+  const [tabla, lugar] = await page.locator('#tabla-div').evaluate((t) => [t.parentElement!.scrollWidth, t.parentElement!.clientWidth])
+  expect(tabla).toBeLessThanOrEqual(lugar)
+  await page.locator('#tabla-div').evaluate((t) => t.scrollIntoView({ block: 'center' }))
+  await captura(page, 'orden-pesos', false)
+  expect(errores).toEqual([])
+})
+
+test('tablas: el papel (o la primera columna) a la izquierda y las demás centradas', async ({ page }) => {
+  await abrirDividendos(page)
+  const alineacion = (id: string) => page.locator(`${id} tr`).last().locator('td').evaluateAll((l) => l.map((c) => getComputedStyle(c).textAlign))
+  const espera = async (id: string) => {
+    const a = await alineacion(id)
+    expect(a.length).toBeGreaterThan(1)
+    expect(a).toEqual(a.map((_, i) => (i ? 'center' : 'left')))
+  }
+  await espera('#tabla-div')
+  await espera('#tabla-div-anios')
+  await page.click('#pestanas [data-pestana="analisis"]')
+  await espera('#tabla-cierres')
+  await abrirAjustes(page, 'catalogo')
+  await espera('#tabla-catalogo')
+  await page.waitForTimeout(300)
+  await captura(page, 'tabla-catalogo', false)
+  await page.click('[data-pag="catalogo"] [data-atras]')
+  await page.click('[data-pag="ajustes"] [data-ir="movimientos"]')
+  expect((await alineacion('#tabla-control')).slice(0, 3)).toEqual(['center', 'left', 'center'])
+  await page.waitForTimeout(300)
+  await captura(page, 'tabla-control', false)
+})

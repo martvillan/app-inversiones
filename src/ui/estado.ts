@@ -9,11 +9,14 @@ export interface Prefs {
   cierre: 'm' | 'a'
   anio: string // 'todos' o yyyy
   mes: number | null
+  /** Orden de la tabla «Por papel» de Dividendos. */
+  ordenDiv: 'papel' | 'total' | 'meses' | 'rendimiento'
+  ordenDivInvertido: boolean
   tema: 'oscuro' | 'oled'
 }
 
 const CLAVE = 'cedears-prefs'
-export const prefs: Prefs = { moneda: 'USD', pestana: 'cartera', orden: 'tamano', conDiv: false, cierre: 'a', anio: 'todos', mes: null, tema: 'oscuro' }
+export const prefs: Prefs = { moneda: 'USD', pestana: 'cartera', orden: 'tamano', conDiv: false, cierre: 'a', anio: 'todos', mes: null, ordenDiv: 'papel', ordenDivInvertido: false, tema: 'oscuro' }
 
 export function cargarPrefs() {
   try {
@@ -24,6 +27,8 @@ export function cargarPrefs() {
     if (typeof g.conDiv === 'boolean') prefs.conDiv = g.conDiv
     if (g.cierre === 'm' || g.cierre === 'a') prefs.cierre = g.cierre
     if (typeof g.anio === 'string') prefs.anio = g.anio
+    if (g.ordenDiv === 'papel' || g.ordenDiv === 'total' || g.ordenDiv === 'meses' || g.ordenDiv === 'rendimiento') prefs.ordenDiv = g.ordenDiv
+    if (typeof g.ordenDivInvertido === 'boolean') prefs.ordenDivInvertido = g.ordenDivInvertido
     if (g.tema === 'oscuro' || g.tema === 'oled') prefs.tema = g.tema
   } catch {
     // preferencias dañadas: se usan las de fábrica

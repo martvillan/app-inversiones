@@ -122,5 +122,24 @@ export function rendimiento12Meses(e: Entrada): number | null {
   return usd && costo ? usd / costo : null
 }
 
+export type ColumnaPapeles = 'papel' | 'total' | 'meses' | 'rendimiento'
+
+/**
+ * Orden de la tabla «Por papel»: papel, de la A a la Z; las demás, de mayor a
+ * menor; `invertido`, al revés. Por el valor exacto (sin el ruido de sumar
+ * decimales); empates, por ticker de la A a la Z; sin valor («—»), siempre al
+ * final, también por ticker.
+ */
+export function ordenarPapeles<T extends { ticker: string; total: number | null; meses: number | null; rendimiento: number | null }>(filas: readonly T[], columna: ColumnaPapeles, invertido: boolean): T[] {
+  const az = (a: T, b: T) => a.ticker.localeCompare(b.ticker, 'en')
+  if (columna === 'papel') return [...filas].sort((a, b) => (invertido ? az(b, a) : az(a, b)))
+  const valor = (f: T) => (f[columna] === null ? null : +f[columna]!.toPrecision(12))
+  return [...filas].sort((a, b) => {
+    const [x, y] = [valor(a), valor(b)]
+    if (x === null || y === null) return x === y ? az(a, b) : x === null ? 1 : -1
+    return (invertido ? x - y : y - x) || az(a, b)
+  })
+}
+
 /** El papel que más cobró en total, en dólares (el elegido al abrir la app); null sin dividendos. */
 export const papelQueMasCobro = (movs: readonly Mov[]): string | null => tablaDividendos(movs).filas[0]?.ticker ?? null

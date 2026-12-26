@@ -1,5 +1,5 @@
 // Pestaña Dividendos (especificación, 6.3).
-import { dividendosEInvertido, papelQueMasCobro, rendimiento12Meses, tablaDividendos } from '../calculo/dividendos'
+import { dividendosEInvertido, ordenarPapeles, papelQueMasCobro, rendimiento12Meses, tablaDividendos, type ColumnaPapeles } from '../calculo/dividendos'
 import { dividendos12Meses } from '../calculo/periodos'
 import type { Modelo } from '../modelo'
 import { insignia } from './cartera'
@@ -34,13 +34,12 @@ function graficoPorAnio(m: Modelo, svg: string, lectura: string, ticker?: string
   const anios = dividendosEInvertido(m, ticker)
   const divs = m.dividendos.filter((d) => ticker === undefined || d.ticker === ticker)
   const delAnio = (y: string) => divs.filter((d) => d.fecha.startsWith(y))
-  const actual = m.hoy.slice(0, 4)
   barrasConInvertido(
     $(svg) as unknown as SVGSVGElement,
     $(lectura),
     anios.map((a) => ({
       etiqueta: a.anio,
-      titulo: a.anio === actual ? `${a.anio} (en curso)` : a.anio,
+      titulo: a.anio,
       partes: delAnio(a.anio).map((d) => ({ nombre: 'Dividendos', color: '#7f5af0', valor: d.montoUSD, fecha: d.fecha >= m.hoy ? null : d.fecha })),
     })),
     anios.map((a) => ({ valor: a.invertido, fecha: a.cierre })),
@@ -48,7 +47,7 @@ function graficoPorAnio(m: Modelo, svg: string, lectura: string, ticker?: string
       const a = i === null ? anios[anios.length - 1] : anios[i]
       const l = i === null ? divs : delAnio(a.anio)
       return [
-        h('b', undefined, i === null ? 'Todos los años' : a.anio === actual ? `${a.anio} (en curso)` : a.anio),
+        h('b', undefined, i === null ? 'Todos los años' : a.anio),
         kv('Dividendos', l.length ? dineroConvertido(totalConvertido(m, l)) : '—'),
         kv(a.cierre === null ? 'Invertido hoy' : 'Invertido al 31/12', a.invertido === null ? '—' : dinero(a.invertido, false, a.cierre)),
         // Solo en «Total por año»; siempre en dólares (no cambia con u$s / $).
@@ -179,23 +178,38 @@ export function pintarDividendos(m: Modelo) {
     )
   }
 
-  // Tabla por papel (siempre todos los años).
-  const todos = [...new Set(divs.map((d) => d.ticker))].sort((a, b) => (m.ahora.posiciones.get(b)?.dividendos ?? 0) - (m.ahora.posiciones.get(a)?.dividendos ?? 0))
+  // Tabla por papel (siempre todos los años), en el orden elegido.
+  const filasPapel = [...new Set(divs.map((d) => d.ticker))].map((ticker) => {
+    const p = m.ahora.posiciones.get(ticker)!
+    const suyos = divs.filter((d) => d.ticker === ticker)
+    const d12 = dividendos12Meses(m.movs, ticker, m.hoy)
+    return {
+      ticker,
+      total: totalConv(suyos),
+      meses: totalConv(suyos.filter((d) => dividendos12Meses([d], ticker, m.hoy) > 0)),
+      rendimiento: p.abierta && d12 && p.costo ? d12 / p.costo : null,
+    }
+  })
+  document.querySelectorAll<HTMLElement>('#tabla-div [data-orden-div]').forEach((b) => {
+    const col = b.dataset.ordenDiv as ColumnaPapeles
+    const activa = col === prefs.ordenDiv
+    // La primera vez, papel de la A a la Z (ascendente) y las demás de mayor a menor (descendente).
+    const asciende = (col === 'papel') !== prefs.ordenDivInvertido
+    b.closest('th')!.setAttribute('aria-sort', activa ? (asciende ? 'ascending' : 'descending') : 'none')
+    b.querySelector('.flecha')!.textContent = activa ? (asciende ? '↑' : '↓') : ''
+  })
   vaciar(
-    $('tabla-div'),
-    h('tr', undefined, h('th', undefined, 'Papel'), h('th', undefined, 'Total'), h('th', undefined, '12 meses'), h('th', undefined, 'Rendimiento')),
-    ...todos.map((t) => {
-      const p = m.ahora.posiciones.get(t)!
-      const d12 = dividendos12Meses(m.movs, t, m.hoy)
-      return h(
+    $('tabla-div-filas'),
+    ...ordenarPapeles(filasPapel, prefs.ordenDiv, prefs.ordenDivInvertido).map((f) =>
+      h(
         'tr',
-        undefined,
-        h('td', undefined, t),
-        h('td', undefined, dineroConvertido(totalConv(divs.filter((d) => d.ticker === t)))),
-        h('td', undefined, dineroConvertido(totalConv(divs.filter((d) => d.ticker === t && dividendos12Meses([d], t, m.hoy) > 0)))),
-        h('td', undefined, p.abierta && d12 && p.costo ? pct(d12 / p.costo, false) : '—'),
-      )
-    }),
+        { 'data-ticker': f.ticker },
+        h('td', undefined, f.ticker),
+        h('td', undefined, dineroConvertido(f.total)),
+        h('td', undefined, dineroConvertido(f.meses)),
+        h('td', undefined, rendimiento(f.rendimiento)),
+      ),
+    ),
   )
 
   pintarPapelYAnio(m)
@@ -221,6 +235,14 @@ export function iniciarDividendos(cambio: () => void) {
     if (!b) return
     prefs.anio = b.dataset.anio!
     prefs.mes = null
+    alCambiar()
+  })
+  $('tabla-div').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-orden-div]')
+    if (!b) return
+    const col = b.dataset.ordenDiv as ColumnaPapeles
+    prefs.ordenDivInvertido = prefs.ordenDiv === col && !prefs.ordenDivInvertido
+    prefs.ordenDiv = col
     alCambiar()
   })
   $('div-papel').addEventListener('click', () => modelo && elegirPapelDividendos(modelo))
