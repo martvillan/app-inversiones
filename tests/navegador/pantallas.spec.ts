@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { planillaDe, TITULOS_CAT, TITULOS_MOV } from '../generar'
 import { abrirAjustes, captura, cargarDatos, esperarEnvioGuardado, HOY, mirarArchivos, preparar } from './ayudantes'
+import { codigoPais } from '../../src/paises'
 import { FUERA_DE_MOVIMIENTOS, P, PAISES_EN_INGLES, planillaPrototipo } from './simulacion'
 
 test('Cartera, detalle y ventas', async ({ page }) => {
@@ -64,11 +65,11 @@ test('Análisis: filtros, Contra SPY, tabla, tortas y mapa', async ({ page }) =>
   const fondo = 'rgb(42, 42, 49)'
   for (const k of ['US', 'GB', 'AR', 'BR']) await expect(page.locator(`#mapa path[data-pais="${k}"]`)).not.toHaveAttribute('fill', '#2a2a31')
   await expect(page.locator('#mapa path[data-pais="FR"]')).toHaveAttribute('fill', '#2a2a31')
-  await expect(page.locator('#mapa path[data-pais="US"]')).toHaveAttribute('fill', '#7f5af0') // el mayor, pleno
+  await expect(page.locator('#mapa path[data-pais="US"]')).toHaveAttribute('fill', '#7a5cdb') // el mayor
   await expect(page.locator('#mapa-lista .sin-pais')).toHaveCount(0)
   // Los puntos de la lista usan el mismo violeta que el mapa.
   const puntoUS = page.locator('#mapa-lista div', { hasText: 'United States' }).locator('i')
-  await expect(puntoUS).toHaveCSS('background-color', 'rgb(127, 90, 240)')
+  await expect(puntoUS).toHaveCSS('background-color', 'rgb(122, 92, 219)')
   expect(await page.locator('#mapa-lista i').evaluateAll((l) => l.map((i) => getComputedStyle(i).backgroundColor))).not.toContain(fondo)
   await captura(page, '4-analisis')
   // La tilde «Con dividendos» está solo en Análisis y cambia sus resultados.
@@ -400,6 +401,61 @@ test('país no reconocido: aviso en Ajustes › Carpeta de datos y punto gris en
   await page.click('#pestanas [data-pestana="analisis"]')
   await expect(page.locator('#mapa-lista .sin-pais')).toHaveText(/^Narnia/)
   await expect(page.locator('#mapa-lista .sin-pais i')).toHaveCSS('background-color', 'rgb(156, 156, 168)')
+  expect(errores).toEqual([])
+})
+
+/** Lista de países de Análisis, en orden: nombre, color del punto y color en el mapa (null si no se dibuja o no se reconoce). */
+async function coloresMapa(page: Page) {
+  await expect(page.locator('#mapa path').first()).toBeAttached({ timeout: 10_000 })
+  const { lista, mapa } = await page.evaluate(() => ({
+    lista: [...document.querySelectorAll('#mapa-lista > div')].map((d) => ({
+      nombre: d.querySelector('span')!.textContent!,
+      punto: getComputedStyle(d.querySelector('i')!).backgroundColor,
+    })),
+    mapa: Object.fromEntries([...document.querySelectorAll<SVGPathElement>('#mapa path')].map((x) => [x.dataset.pais!, getComputedStyle(x).fill])),
+  }))
+  return lista.map((x) => ({ ...x, mapa: mapa[codigoPais(x.nombre) ?? ''] ?? null }))
+}
+
+test('mapa por país: mismos colores en el mapa y en la lista, con filtros y en OLED', async ({ page }) => {
+  const MAYOR = 'rgb(122, 92, 219)'
+  const GRIS = 'rgb(156, 156, 168)'
+  const { errores } = await preparar(page)
+  // Inventado: el país más pesado no se reconoce y hay uno reconocido sin dibujo en el mapa.
+  await cargarDatos(page, planillaPrototipo({ ...PAISES_EN_INGLES, ...Object.fromEntries(Object.entries(PAISES_EN_INGLES).filter(([, x]) => x === 'United States').map(([t]) => [t, 'Narnia'])), AAPL: 'United States', NVDA: 'Hong Kong' }))
+  await page.click('#pestanas [data-pestana="analisis"]')
+  const todos = await coloresMapa(page)
+  const comprobar = (l: typeof todos) => {
+    const reconocidos = l.filter((x) => x.nombre !== 'Narnia')
+    expect(reconocidos[0].punto).toBe(MAYOR) // la lista va de mayor a menor
+    for (const x of reconocidos) {
+      expect([GRIS, 'rgb(42, 42, 49)']).not.toContain(x.punto)
+      if (x.nombre !== 'Hong Kong') expect(x.mapa).toBe(x.punto)
+    }
+  }
+  expect(todos.length).toBeGreaterThan(3)
+  expect(todos[0]).toEqual({ nombre: 'Narnia', punto: GRIS, mapa: null })
+  expect(todos.find((x) => x.nombre === 'Hong Kong')).toMatchObject({ mapa: null })
+  comprobar(todos)
+
+  // Filtros: la escala se recalcula con lo que se muestra.
+  await page.click('#filtros summary')
+  await page.click('#f-sector button:has-text("Tecnología")')
+  const sector = await coloresMapa(page)
+  expect(sector.length).toBeLessThan(todos.length)
+  comprobar(sector)
+  await page.click('#f-sector [data-v=""]')
+  const menor = todos.at(-1)!
+  expect(menor.punto).not.toBe(MAYOR)
+  await page.click(`#f-pais [data-v="${menor.nombre}"]`)
+  expect((await coloresMapa(page)).map((x) => [x.nombre, x.punto])).toEqual([[menor.nombre, MAYOR]])
+  await page.click('#f-pais [data-v=""]')
+
+  // OLED: los mismos colores.
+  await abrirAjustes(page)
+  await page.click('#tema [data-tema="oled"]')
+  await page.click('#sheet [data-cerrar]:visible')
+  expect(await coloresMapa(page)).toEqual(todos)
   expect(errores).toEqual([])
 })
 
