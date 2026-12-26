@@ -360,7 +360,10 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 - **Evolución:** líneas mensuales de tu cartera, SPY e invertido. Tocando el gráfico se ven los valores de cada fecha.
 - **Resultado por período:** tabla mensual o anual con valor al cierre, resultado, % y % de SPY. El año y el mes actuales se muestran como los demás (sin «en curso») y se valúan con los precios de hoy.
 - **Tortas** por sector y por papel (por papel: los 9 más grandes y «Otros»). Debajo de la lista por papel, «Ver todos» despliega cada papel de Otros con su %, con punto gris.
-- **Mapa** por país en un solo violeta (el acento), más intenso cuanto mayor el %: el país más pesado va pleno y ninguno con papeles baja del 25 % de intensidad. Los países sin papeles quedan en gris oscuro. Lista con los %; cada punto tiene el mismo color que su país en el mapa (gris si el país no se reconoce). Los lugares reconocidos sin dibujo en el mapa (por ejemplo, Hong Kong) solo aparecen en la lista.
+- **Mapa** por país en un solo violeta, más claro cuanto menor el %: el país con mayor % va en #7a5cdb y los de menor %, hacia #c4b7f2. Los países sin papeles quedan en gris oscuro. Lista con los %; cada punto tiene el mismo color que su país en el mapa (gris si el país no se reconoce). Los lugares reconocidos sin dibujo en el mapa (por ejemplo, Hong Kong) solo aparecen en la lista, con la misma escala.
+  - Escala logarítmica, para que se note la diferencia entre porcentajes chicos: t = 1 + ln(% del país ÷ % mayor) ÷ ln(100), limitado entre 0 y 1; el color es la mezcla en oklab entre #c4b7f2 (t = 0) y #7a5cdb (t = 1). Con 1/100 del mayor o menos, #c4b7f2.
+  - El % mayor es el más alto entre los países reconocidos que se muestran: con filtros, la escala se recalcula. Con un solo país, lleva #7a5cdb.
+  - Los colores son los mismos en los temas Oscuro y OLED.
 
 ### 6.3 Dividendos
 
