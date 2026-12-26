@@ -2,7 +2,7 @@
 // Dividendos, que coinciden entre sí y con los movimientos. Datos inventados.
 import { describe, expect, it } from 'vitest'
 import { instantaneas } from '../src/calculo/cierres'
-import { dividendosEInvertido, dividendosPorAnio, papelQueMasCobro, tablaDividendos } from '../src/calculo/dividendos'
+import { dividendosEInvertido, dividendosPorAnio, papelQueMasCobro, rendimiento12Meses, tablaDividendos } from '../src/calculo/dividendos'
 import { ordenar, recorrer, type Fuentes, type Mov } from '../src/calculo/historia'
 
 const HOY = '2026-08-15'
@@ -117,6 +117,35 @@ describe('gráficos «Total por año» y «Por papel y año»', () => {
     cerca(invertido('XOM'), [400, 400, 400, 0, 0])
     cerca(invertido('T'), [null, null, 80, 80, 80])
     cerca(invertido(), [700, 700, 1080, 580, 580]) // la suma, con MSFT desde 2025
+  })
+  it('rendimiento de cada año: lo cobrado ÷ lo invertido al 31/12; en el actual, ÷ lo invertido hoy', () => {
+    const cobra = entrada(ordenar([...INV, div('2026-03-01', 'KO', 11.6)]))
+    const r = dividendosEInvertido(cobra).map((a) => a.rendimiento)
+    expect(r[0]).toBeCloseTo(23 / 700, 9)
+    expect(r[1]).toBeNull() // 2023: sin cobros
+    expect(r[2]).toBeCloseTo(11.25 / 1080, 9)
+    expect(r[3]).toBeCloseTo(3 / 580, 9) // con el dividendo de XOM, ya vendido
+    expect(r[4]).toBeCloseTo(11.6 / 580, 9)
+    // Un solo papel: el mismo que «Dividendos por año» de su detalle.
+    for (const d of dividendosPorAnio(cobra, 'KO')) expect(dividendosEInvertido(cobra, 'KO').find((a) => a.anio === d.anio)!.rendimiento).toBeCloseTo(d.rendimiento!, 9)
+    // Todo vendido: lo invertido es cero.
+    expect(dividendosEInvertido(cobra, 'XOM')[3]).toMatchObject({ usd: 2, invertido: 0, rendimiento: null })
+  })
+  it('rendimiento 12 meses: solo los papeles que hoy se tienen ÷ lo invertido hoy', () => {
+    const movs = ordenar([
+      compra('2025-01-10', 'KO', 10, 400),
+      div('2025-08-10', 'KO', 100), // hace más de 12 meses
+      div('2025-10-01', 'KO', 8),
+      div('2026-04-01', 'KO', 7),
+      compra('2025-01-10', 'MSFT', 1, 100), // no cobró: cuenta en lo invertido
+      compra('2025-01-10', 'XOM', 5, 300),
+      div('2026-02-01', 'XOM', 50),
+      venta('2026-03-01', 'XOM', 5, 310), // vendido: su dividendo no cuenta
+    ])
+    expect(rendimiento12Meses(entrada(movs))).toBeCloseTo(15 / 500, 9)
+    // Sin cobros en 12 meses, o con todo vendido: sin dato.
+    expect(rendimiento12Meses(entrada([compra('2025-01-10', 'KO', 1, 100)]))).toBeNull()
+    expect(rendimiento12Meses(entrada(movs.filter((m) => m.ticker === 'XOM')))).toBeNull()
   })
   it('el papel al abrir es el que más cobró en total, en dólares', () => {
     expect(papelQueMasCobro(INV)).toBe('XOM') // 22 contra 14,25 de KO

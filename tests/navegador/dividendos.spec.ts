@@ -74,18 +74,20 @@ test('Dividendos: orden de las tarjetas, datos de los dos gráficos y coincidenc
   const todos = await fila('tr.totales') // 2026, 2025, 2024, 2022, Total
   const [, A, B] = GRAFICOS
   await expect(page.locator(A.lectura).locator('> b')).toHaveText('Todos los años')
-  expect(await renglones(page.locator(A.lectura))).toEqual([['Dividendos', todos[4]], ['Invertido hoy', 'u$s 1.800,00']])
+  expect(await renglones(page.locator(A.lectura))).toEqual([['Dividendos', todos[4]], ['Invertido hoy', 'u$s 1.800,00'], ['Rendimiento 12 meses', '1,2%']])
+  // Lista «Por año»: monto y rendimiento, como «Dividendos por año» del detalle.
+  await expect(page.locator('#calendario .mv')).toHaveText(['2022u$s 70,00 · 2,3%', '2024u$s 85,50 · 2,4%', '2025u$s 24,25 · 1,3%', '2026 (en curso)u$s 22,00 · 1,2%'])
   // Año por año, en los dos gráficos.
-  const comprobar = async (g: Grafico, celdas: string[], invertido: string[]) => {
+  const comprobar = async (g: Grafico, celdas: string[], invertido: string[], rendimiento?: string[]) => {
     for (const [i, y] of ANIOS.entries()) {
       await tocar(page, g, y)
       await expect(page.locator(g.lectura).locator('> b')).toHaveText(y === '2026' ? '2026 (en curso)' : y)
       const k = ['2026', '2025', '2024', '2022'].indexOf(y)
-      expect(await renglones(page.locator(g.lectura))).toEqual([['Dividendos', k < 0 ? '—' : celdas[k]], [y === '2026' ? 'Invertido hoy' : 'Invertido al 31/12', invertido[i]]])
+      expect(await renglones(page.locator(g.lectura))).toEqual([['Dividendos', k < 0 ? '—' : celdas[k]], [y === '2026' ? 'Invertido hoy' : 'Invertido al 31/12', invertido[i]], ...(rendimiento ? [['Rendimiento', rendimiento[i]]] : [])])
     }
     await tocarAfuera(page, g)
   }
-  await comprobar(A, todos, ['u$s 3.000,00', 'u$s 3.000,00', 'u$s 3.500,00', 'u$s 1.800,00', 'u$s 1.800,00'])
+  await comprobar(A, todos, ['u$s 3.000,00', 'u$s 3.000,00', 'u$s 3.500,00', 'u$s 1.800,00', 'u$s 1.800,00'], ['2,3%', '—', '2,4%', '1,3%', '1,2%'])
   // Abre con el que más cobró: XOM, vendido (la línea baja a cero).
   await expect(page.locator('#div-papel')).toContainText('Exxon Mobil')
   await comprobar(B, await fila('tr[data-ticker="XOM"]'), ['u$s 2.000,00', 'u$s 2.000,00', 'u$s 2.000,00', 'u$s 0,00', 'u$s 0,00'])
@@ -127,7 +129,10 @@ test('Dividendos: elegir y quitar una columna, sin que salte el alto', async ({ 
   await expect(page.locator('#d-lectura')).toBeEmpty()
   await expect(page.locator('#d-total')).toHaveText('Total u$s 201,75')
   await tocar(page, GRAFICOS[0], 'KO')
-  await expect(page.locator('#d-lectura')).toContainText('Coca-Cola')
+  // La empresa y su total, sin cada cobro; el alto reservado es el de esa lectura (dos renglones).
+  await expect(page.locator('#d-lectura')).toHaveText('Coca-Colau$s 67,00')
+  const alto = await page.locator('#d-lectura').evaluate((e) => [e.getBoundingClientRect().height, 2 * parseFloat(getComputedStyle(e).lineHeight)])
+  expect(Math.abs(alto[0] - alto[1])).toBeLessThanOrEqual(2)
   // Elegir en un gráfico quita la selección de otro.
   await tocar(page, GRAFICOS[1], '2024')
   await expect(page.locator('#d-lectura')).toBeEmpty()
@@ -159,6 +164,28 @@ test('Dividendos: cambiar entre u$s y $ no quita la selección', async ({ page }
     await tocarAfuera(page, g)
     expect(await lectura.innerText()).toBe(total)
   }
+  expect(errores).toEqual([])
+})
+
+test('Dividendos: los rendimientos no cambian al pasar a $; «Acumulado por papel» del año elegido', async ({ page }) => {
+  const { errores } = await abrirDividendos(page)
+  const porcentajes = async () => [
+    ...(await page.locator('#d-anios-lectura .kv b').last().allInnerTexts()),
+    ...(await page.locator('#calendario .mv small').allInnerTexts()),
+  ].map((t) => t.replace('·', '').trim())
+  const total = await porcentajes()
+  expect(total).toEqual(['1,2%', '2,3%', '2,4%', '1,3%', '1,2%'])
+  await page.click('#moneda [data-moneda="ARS"]')
+  await expect(page.locator('#calendario .mv b').first()).toHaveText(/^\$ /)
+  expect(await porcentajes()).toEqual(total)
+  await tocar(page, GRAFICOS[1], '2025')
+  expect((await porcentajes())[0]).toBe('1,3%')
+  await page.click('#moneda [data-moneda="USD"]')
+  expect((await porcentajes())[0]).toBe('1,3%')
+  // Con un año arriba, el total de ese año.
+  await page.click('#anios [data-anio="2024"]')
+  await tocar(page, { ...GRAFICOS[0], columnas: ['XOM', 'KO'] }, 'KO')
+  await expect(page.locator('#d-lectura')).toHaveText('Coca-Colau$s 15,00')
   expect(errores).toEqual([])
 })
 

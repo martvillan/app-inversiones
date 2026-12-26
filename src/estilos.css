@@ -282,3 +282,5 @@ body:has(.ov.show) .fab{display:none}
 .ch .borde{stroke:var(--card)}
 #papeles-dividendos .card.on{border-color:var(--accent)}
 #v-dividendos .ch{user-select:none;-webkit-user-select:none}
+/* Por año: el rendimiento en el mismo renglón, como en el detalle de un papel. */
+#calendario .mv b small{display:inline;font-size:smaller;font-weight:400}

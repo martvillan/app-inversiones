@@ -1,5 +1,5 @@
 // Pestaña Dividendos (especificación, 6.3).
-import { dividendosEInvertido, papelQueMasCobro, tablaDividendos } from '../calculo/dividendos'
+import { dividendosEInvertido, papelQueMasCobro, rendimiento12Meses, tablaDividendos } from '../calculo/dividendos'
 import { dividendos12Meses } from '../calculo/periodos'
 import type { Modelo } from '../modelo'
 import { insignia } from './cartera'
@@ -25,6 +25,8 @@ function totalConvertido(m: Modelo, l: Modelo['dividendos']): number | null {
   return t
 }
 
+const rendimiento = (v: number | null) => (v === null ? '—' : pct(v, false))
+
 const papelActual = (m: Modelo) => (papelElegido && m.dividendos.some((d) => d.ticker === papelElegido) ? papelElegido : papelQueMasCobro(m.movs))
 
 /** «Total por año» (sin ticker) o «Por papel y año»: columnas de lo cobrado y línea «Invertido». */
@@ -49,6 +51,8 @@ function graficoPorAnio(m: Modelo, svg: string, lectura: string, ticker?: string
         h('b', undefined, i === null ? 'Todos los años' : a.anio === actual ? `${a.anio} (en curso)` : a.anio),
         kv('Dividendos', l.length ? dineroConvertido(totalConvertido(m, l)) : '—'),
         kv(a.cierre === null ? 'Invertido hoy' : 'Invertido al 31/12', a.invertido === null ? '—' : dinero(a.invertido, false, a.cierre)),
+        // Solo en «Total por año»; siempre en dólares (no cambia con u$s / $).
+        ...(ticker === undefined ? [i === null ? kv('Rendimiento 12 meses', rendimiento(rendimiento12Meses(m))) : kv('Rendimiento', rendimiento(a.rendimiento))] : []),
       ]
     },
   )
@@ -138,7 +142,19 @@ export function pintarDividendos(m: Modelo) {
   const delMes = $('d-mes')
   if (prefs.anio === 'todos') {
     $('cal-titulo').textContent = 'Por año'
-    vaciar(cal, ...anios.map((y) => h('div', 'mv', h('span', undefined, y), h('span', 'r', h('b', undefined, dineroConvertido(totalConv(divs.filter((d) => d.fecha.startsWith(y)))))))))
+    // Con el formato de «Dividendos por año» del detalle: monto · rendimiento.
+    const rend = new Map(dividendosEInvertido(m).map((a) => [a.anio, a.rendimiento]))
+    vaciar(
+      cal,
+      ...anios.map((y) =>
+        h(
+          'div',
+          { class: 'mv', 'data-anio': y },
+          h('span', undefined, y === m.hoy.slice(0, 4) ? `${y} (en curso)` : y),
+          h('span', 'r', h('b', undefined, dineroConvertido(totalConv(divs.filter((d) => d.fecha.startsWith(y)))), h('small', 'sub', ` · ${rendimiento(rend.get(y) ?? null)}`))),
+        ),
+      ),
+    )
     if (!anios.length) cal.append(h('p', 'cap', 'Sin datos'))
     vaciar(delMes)
   } else {

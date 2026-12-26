@@ -1,7 +1,8 @@
 // Gráficos SVG propios: líneas (con lectura al tocar), barras y tortas.
 // Los colores van como atributos de presentación (hex), no como style.
+import { suma } from '../calculo/periodos'
 import { h, s, vaciar } from './dom'
-import { convertir, dinero, eje, fecha, mesCorto, pct, SIN_DATOS } from './formato'
+import { convertir, dinero, dineroConvertido, eje, fecha, mesCorto, pct, SIN_DATOS } from './formato'
 
 export interface Serie {
   nombre: string
@@ -54,7 +55,7 @@ function registrar(svg: SVGSVGElement, g: Linea | Barras) {
 export const lineas = (svg: SVGSVGElement, salida: HTMLElement, fechas: string[], hoy: string, series: Serie[]) =>
   registrar(svg, { tipo: 'linea', salida, fechas, hoy, series })
 export const barras = (svg: SVGSVGElement, salida: HTMLElement, b: Barra[], inclinadas: boolean) =>
-  registrar(svg, { tipo: 'barras', salida, barras: b, inclinadas, linea: null, lectura: lecturaTramos(b), columnaEn: null })
+  registrar(svg, { tipo: 'barras', salida, barras: b, inclinadas, linea: null, lectura: lecturaTotal(b), columnaEn: null })
 /** Columnas con la línea «Invertido», que tiene su propia escala a la derecha. */
 export const barrasConInvertido = (svg: SVGSVGElement, salida: HTMLElement, b: Barra[], linea: PuntoLinea[], lectura: (i: number | null) => Node[]) =>
   registrar(svg, { tipo: 'barras', salida, barras: b, inclinadas: false, linea, lectura, columnaEn: null })
@@ -229,15 +230,11 @@ function dibujar(svg: SVGSVGElement) {
   mostrarSeleccion(svg, g)
 }
 
-/** Lectura de una columna con un monto por tramo; sin selección, nada. */
-const lecturaTramos = (barras: Barra[]) => (i: number | null): Node[] => {
+/** Lectura de una columna: su título y su total; sin selección, nada. */
+const lecturaTotal = (barras: Barra[]) => (i: number | null): Node[] => {
   if (i === null) return []
-  const partes: Node[] = [h('b', undefined, barras[i].titulo), h('br')]
-  barras[i].partes.forEach((p, k) => {
-    if (k) partes.push(document.createTextNode(' · '))
-    partes.push(h('b', undefined, dinero(p.valor, false, p.fecha)))
-  })
-  return partes
+  const total = suma(barras[i].partes, (p) => convertir(p.valor, p.fecha))
+  return [h('b', undefined, barras[i].titulo), h('br'), h('b', undefined, dineroConvertido(total))]
 }
 
 /** Columna elegida de cada gráfico de columnas (por etiqueta: se conserva al volver a dibujar). */

@@ -1,6 +1,7 @@
 // Dividendos por año (especificación 6.1 y 6.3): por papel y año, en
 // dólares, con el rendimiento de cada año. Funciones puras.
 import type { Mov, Recorrido } from './historia'
+import { dividendos12Meses } from './periodos'
 
 export interface AnioDividendos {
   anio: string
@@ -81,6 +82,8 @@ export interface AnioInvertido {
   invertido: number | null
   /** 31/12 del año, para pasar lo invertido a pesos; null = hoy (el año en curso). */
   cierre: string | null
+  /** usd ÷ invertido, en dólares; null sin cobros o sin nada invertido. */
+  rendimiento: number | null
 }
 
 /**
@@ -101,14 +104,22 @@ export function dividendosEInvertido(e: Entrada, ticker?: string): AnioInvertido
     const cierre = anio >= actual ? null : `${anio}-12-31`
     const r = cierre === null ? e.ahora : e.cierres.find((x) => x.fecha === cierre)
     const compradas = [...(r?.posiciones.values() ?? [])].filter((p) => (ticker === undefined || p.ticker === ticker) && p.movimientos.some((m) => m.operacion === 'Compra'))
-    salida.push({
-      anio,
-      usd: cobrado?.get(anio) ?? 0,
-      invertido: compradas.length ? compradas.reduce((a, p) => a + (p.abierta ? p.costo : 0), 0) : null,
-      cierre,
-    })
+    const usd = cobrado?.get(anio) ?? 0
+    const invertido = compradas.length ? compradas.reduce((a, p) => a + (p.abierta ? p.costo : 0), 0) : null
+    salida.push({ anio, usd, invertido, cierre, rendimiento: usd && invertido ? usd / invertido : null })
   }
   return salida
+}
+
+/**
+ * «Rendimiento por dividendos» (5.1) de toda la cartera: dividendos de los
+ * últimos 12 meses de los papeles que hoy se tienen ÷ su costo, en dólares.
+ */
+export function rendimiento12Meses(e: Entrada): number | null {
+  const abiertas = [...e.ahora.posiciones.values()].filter((p) => p.abierta)
+  const usd = abiertas.reduce((a, p) => a + dividendos12Meses(e.movs, p.ticker, e.hoy), 0)
+  const costo = abiertas.reduce((a, p) => a + p.costo, 0)
+  return usd && costo ? usd / costo : null
 }
 
 /** El papel que más cobró en total, en dólares (el elegido al abrir la app); null sin dividendos. */

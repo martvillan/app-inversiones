@@ -365,15 +365,18 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 ### 6.3 Dividendos
 
 - Selector: Todos los años o un año.
-- **Acumulado por papel:** barras verticales de mayor a menor, un ticker por barra (texto inclinado). Tocando una barra se ve debajo la empresa y el monto. Sin selección, debajo no se ve nada: el total está solo arriba a la derecha.
+- **Acumulado por papel:** barras verticales de mayor a menor, un ticker por barra (texto inclinado). Tocando una barra se ven debajo solo la empresa y su total (del año elegido, o de todos los años). Sin selección, debajo no se ve nada: el total está solo arriba a la derecha.
 - **Total por año** (solo con «Todos los años», arriba de la lista de totales por año): una columna por año con lo cobrado de todos los papeles (también los vendidos) y la línea «Invertido».
   - Años seguidos, desde el primero con dividendos hasta el actual; un año sin cobros queda sin columna.
   - **Invertido** es el costo de lo que se tenía al 31/12 de cada año (5.1); en el año en curso, el de lo que se tiene hoy. Empieza en el primer año con tenencia (o en la primera columna, si es anterior); si se vendió todo, baja a cero. Siempre visible.
   - Dos escalas, las dos desde cero: dividendos a la izquierda e Invertido a la derecha. La línea es la gris punteada de los otros gráficos, con un borde del color de la tarjeta y un punto por año para distinguirla sobre las columnas.
-  - Debajo, un dato por renglón: sin selección, «Todos los años», Dividendos e Invertido hoy; con un año, el año, Dividendos e Invertido al 31/12 (en el actual, «(en curso)» e Invertido hoy). «—» si no hubo cobros o todavía no había compras.
-- **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año.
+  - Debajo, un dato por renglón: sin selección, «Todos los años», Dividendos, Invertido hoy y Rendimiento 12 meses; con un año, el año, Dividendos, Invertido al 31/12 y Rendimiento (en el actual, «(en curso)» e Invertido hoy). «—» si no hubo cobros o todavía no había compras.
+  - **Rendimiento 12 meses:** el «Rendimiento por dividendos» de 5.1 de toda la cartera = dividendos de los últimos 12 meses de los papeles que hoy se tienen (los vendidos no cuentan) ÷ Invertido hoy.
+  - **Rendimiento de un año** = dividendos de ese año (todos los papeles) ÷ Invertido al 31/12 de ese año; en el año en curso, ÷ Invertido hoy.
+  - Los dos se calculan siempre en dólares (no cambian al pasar a $), con un decimal; «—» si no hubo cobros o lo invertido es cero.
+- **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año con su rendimiento (el mismo de «Total por año»), en el formato de «Dividendos por año» del detalle (6.1): el actual, con «(en curso)».
 - **Tabla por papel:** total, últimos 12 meses y rendimiento.
-- **Por papel y año** (justo antes de «Por año (u$s)»): el mismo gráfico, con los mismos años, de un solo papel y su propia línea «Invertido». Siempre todos los años, aunque arriba haya uno elegido.
+- **Por papel y año** (justo antes de «Por año (u$s)»): el mismo gráfico, con los mismos años y sin rendimiento, de un solo papel y su propia línea «Invertido». Siempre todos los años, aunque arriba haya uno elegido.
   - Papel: una ventana con los que cobraron algún dividendo (también los vendidos), de mayor a menor total en la moneda elegida, con ticker, empresa y total. Tocar uno lo elige y cierra; «Atrás» cierra solo la ventana.
   - Al abrir la app, el que más cobró en total, en dólares. La elección no se guarda.
 - **Elegir una columna** (Acumulado por papel, Total por año, Por papel y año):
