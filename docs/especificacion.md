@@ -374,7 +374,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
   - **Rendimiento 12 meses:** el «Rendimiento por dividendos» de 5.1 de toda la cartera = dividendos de los últimos 12 meses de los papeles que hoy se tienen (los vendidos no cuentan) ÷ Invertido hoy.
   - **Rendimiento de un año** = dividendos de ese año (todos los papeles) ÷ Invertido al 31/12 de ese año; en el año en curso, ÷ Invertido hoy.
   - Los dos se calculan siempre en dólares (no cambian al pasar a $), con un decimal; «—» si no hubo cobros o lo invertido es cero.
-- **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año con su rendimiento (el mismo de «Total por año»), en el formato de «Dividendos por año» del detalle (6.1): el actual, con «(en curso)».
+- **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año con su rendimiento (el mismo de «Total por año»), como monto · rendimiento. El año actual se muestra como los demás (sin «en curso»).
 - **Tabla por papel:** total, últimos 12 meses y rendimiento.
 - **Por papel y año** (justo antes de «Por año (u$s)»): el mismo gráfico, con los mismos años y sin rendimiento, de un solo papel y su propia línea «Invertido». Siempre todos los años, aunque arriba haya uno elegido.
   - Papel: una ventana con los que cobraron algún dividendo (también los vendidos), de mayor a menor total en la moneda elegida, con ticker, empresa y total. Tocar uno lo elige y cierra; «Atrás» cierra solo la ventana.

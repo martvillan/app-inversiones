@@ -76,7 +76,7 @@ test('Dividendos: orden de las tarjetas, datos de los dos gráficos y coincidenc
   await expect(page.locator(A.lectura).locator('> b')).toHaveText('Todos los años')
   expect(await renglones(page.locator(A.lectura))).toEqual([['Dividendos', todos[4]], ['Invertido hoy', 'u$s 1.800,00'], ['Rendimiento 12 meses', '1,2%']])
   // Lista «Por año»: monto y rendimiento, como «Dividendos por año» del detalle.
-  await expect(page.locator('#calendario .mv')).toHaveText(['2022u$s 70,00 · 2,3%', '2024u$s 85,50 · 2,4%', '2025u$s 24,25 · 1,3%', '2026 (en curso)u$s 22,00 · 1,2%'])
+  await expect(page.locator('#calendario .mv')).toHaveText(['2022u$s 70,00 · 2,3%', '2024u$s 85,50 · 2,4%', '2025u$s 24,25 · 1,3%', '2026u$s 22,00 · 1,2%'])
   // Año por año, en los dos gráficos.
   const comprobar = async (g: Grafico, celdas: string[], invertido: string[], rendimiento?: string[]) => {
     for (const [i, y] of ANIOS.entries()) {

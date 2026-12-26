@@ -150,7 +150,7 @@ export function pintarDividendos(m: Modelo) {
         h(
           'div',
           { class: 'mv', 'data-anio': y },
-          h('span', undefined, y === m.hoy.slice(0, 4) ? `${y} (en curso)` : y),
+          h('span', undefined, y),
           h('span', 'r', h('b', undefined, dineroConvertido(totalConv(divs.filter((d) => d.fecha.startsWith(y)))), h('small', 'sub', ` · ${rendimiento(rend.get(y) ?? null)}`))),
         ),
       ),
