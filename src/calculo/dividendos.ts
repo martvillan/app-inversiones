@@ -72,3 +72,44 @@ export function tablaDividendos(movs: readonly Mov[]): TablaDividendos {
   const totales = new Map(anios.map((y) => [y, filas.reduce((a, f) => a + (f.porAnio.get(y) ?? 0), 0)]))
   return { anios, filas, totales, total: filas.reduce((a, f) => a + f.total, 0) }
 }
+
+export interface AnioInvertido {
+  anio: string
+  /** Total cobrado en el año (u$s); 0 si no cobró nada. */
+  usd: number
+  /** Costo de lo que se tenía al cierre del año (0 si se vendió todo); null antes de la primera compra. */
+  invertido: number | null
+  /** 31/12 del año, para pasar lo invertido a pesos; null = hoy (el año en curso). */
+  cierre: string | null
+}
+
+/**
+ * Gráficos «Total por año» (sin ticker: toda la cartera) y «Por papel y año»:
+ * años seguidos, desde el primero con dividendos (de cualquier papel) hasta
+ * el actual, con lo cobrado y lo invertido al cierre de cada uno.
+ */
+export function dividendosEInvertido(e: Entrada, ticker?: string): AnioInvertido[] {
+  const tabla = tablaDividendos(e.movs)
+  if (!tabla.anios.length) return []
+  const actual = e.hoy.slice(0, 4)
+  const primero = tabla.anios[tabla.anios.length - 1]
+  const ultimo = tabla.anios[0] > actual ? tabla.anios[0] : actual
+  const cobrado = ticker === undefined ? tabla.totales : tabla.filas.find((f) => f.ticker === ticker)?.porAnio
+  const salida: AnioInvertido[] = []
+  for (let y = +primero; y <= +ultimo; y++) {
+    const anio = String(y)
+    const cierre = anio >= actual ? null : `${anio}-12-31`
+    const r = cierre === null ? e.ahora : e.cierres.find((x) => x.fecha === cierre)
+    const compradas = [...(r?.posiciones.values() ?? [])].filter((p) => (ticker === undefined || p.ticker === ticker) && p.movimientos.some((m) => m.operacion === 'Compra'))
+    salida.push({
+      anio,
+      usd: cobrado?.get(anio) ?? 0,
+      invertido: compradas.length ? compradas.reduce((a, p) => a + (p.abierta ? p.costo : 0), 0) : null,
+      cierre,
+    })
+  }
+  return salida
+}
+
+/** El papel que más cobró en total, en dólares (el elegido al abrir la app); null sin dividendos. */
+export const papelQueMasCobro = (movs: readonly Mov[]): string | null => tablaDividendos(movs).filas[0]?.ticker ?? null

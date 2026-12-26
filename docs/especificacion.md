@@ -310,6 +310,7 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 ### 5.5 Pesos
 
 - Valores de hoy: CCL de hoy. Valores de una fecha pasada: CCL de esa fecha (ArgentinaDatos; si no hay dato de ese día, el último anterior; si la fuente falla, la interpolación de la sección 4).
+- **Dividendos por año** (6.3): cada dividendo, con el CCL de su fecha; «Invertido», con el CCL del 31/12 de cada año y, en el año en curso, el de hoy.
 
 ## 6. Pantallas
 
@@ -364,10 +365,23 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 ### 6.3 Dividendos
 
 - Selector: Todos los años o un año.
-- **Acumulado por papel:** barras verticales de mayor a menor, un ticker por barra (texto inclinado). Tocando una barra se ve la empresa y el monto.
+- **Acumulado por papel:** barras verticales de mayor a menor, un ticker por barra (texto inclinado). Tocando una barra se ve debajo la empresa y el monto. Sin selección, debajo no se ve nada: el total está solo arriba a la derecha.
+- **Total por año** (solo con «Todos los años», arriba de la lista de totales por año): una columna por año con lo cobrado de todos los papeles (también los vendidos) y la línea «Invertido».
+  - Años seguidos, desde el primero con dividendos hasta el actual; un año sin cobros queda sin columna.
+  - **Invertido** es el costo de lo que se tenía al 31/12 de cada año (5.1); en el año en curso, el de lo que se tiene hoy. Empieza en el primer año con tenencia (o en la primera columna, si es anterior); si se vendió todo, baja a cero. Siempre visible.
+  - Dos escalas, las dos desde cero: dividendos a la izquierda e Invertido a la derecha. La línea es la gris punteada de los otros gráficos, con un borde del color de la tarjeta y un punto por año para distinguirla sobre las columnas.
+  - Debajo, un dato por renglón: sin selección, «Todos los años», Dividendos e Invertido hoy; con un año, el año, Dividendos e Invertido al 31/12 (en el actual, «(en curso)» e Invertido hoy). «—» si no hubo cobros o todavía no había compras.
 - **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año.
 - **Tabla por papel:** total, últimos 12 meses y rendimiento.
-- **Por año (u$s):** papeles en filas (también los vendidos que cobraron dividendos, con el ticker en gris) y años en columnas, del más reciente al más viejo, más la columna Total; ordenada por total cobrado, de mayor a menor; al final, la fila de totales por año. La primera columna (papel) queda fija al desplazarse de costado. Siempre todos los años, en dólares (sin pasar a pesos). Los totales coinciden con el detalle de cada papel y con los movimientos (`tests/dividendos.test.ts`).
+- **Por papel y año** (justo antes de «Por año (u$s)»): el mismo gráfico, con los mismos años, de un solo papel y su propia línea «Invertido». Siempre todos los años, aunque arriba haya uno elegido.
+  - Papel: una ventana con los que cobraron algún dividendo (también los vendidos), de mayor a menor total en la moneda elegida, con ticker, empresa y total. Tocar uno lo elige y cierra; «Atrás» cierra solo la ventana.
+  - Al abrir la app, el que más cobró en total, en dólares. La elección no se guarda.
+- **Elegir una columna** (Acumulado por papel, Total por año, Por papel y año):
+  - Tocarla la elige: las demás se atenúan. Tocar otra cambia la selección. Tocar la misma, o cualquier lugar fuera del gráfico, vuelve al total.
+  - Cambiar entre u$s y $ no quita la selección: sus datos pasan a la otra moneda.
+  - Arrastrar de costado, con el dedo o el mouse, va cambiando la columna; al soltar, la última queda elegida (soltar no cuenta como otro toque). Desplazar la pantalla no elige ni quita nada, y pasar el mouse por encima tampoco.
+  - El alto de la tarjeta no cambia: se reserva el lugar de la lectura más larga.
+- **Por año (u$s):** papeles en filas (también los vendidos que cobraron dividendos, con el ticker en gris) y años en columnas, del más reciente al más viejo, más la columna Total; ordenada por total cobrado, de mayor a menor; al final, la fila de totales por año. La primera columna (papel) queda fija al desplazarse de costado. Siempre todos los años, en dólares (sin pasar a pesos). Los totales coinciden con el detalle de cada papel, con los movimientos y con los dos gráficos por año (`tests/dividendos.test.ts`; la pantalla, en `tests/navegador/dividendos.spec.ts`).
 
 ## 7. Diseño
 

@@ -277,3 +277,8 @@ body:has(.ov.show) .fab{display:none}
 #tabla-div-anios tr.totales td{font-weight:700;border-top:1px solid var(--border)}
 #tabla-div-anios tr.vendido td:first-child{color:var(--sub)}
 #div-anios .kv b small{font-weight:400}
+
+/* Dividendos: borde de la línea «Invertido» sobre las columnas y papel elegido en la ventana. */
+.ch .borde{stroke:var(--card)}
+#papeles-dividendos .card.on{border-color:var(--accent)}
+#v-dividendos .ch{user-select:none;-webkit-user-select:none}

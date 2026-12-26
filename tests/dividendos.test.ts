@@ -2,7 +2,7 @@
 // Dividendos, que coinciden entre sí y con los movimientos. Datos inventados.
 import { describe, expect, it } from 'vitest'
 import { instantaneas } from '../src/calculo/cierres'
-import { dividendosPorAnio, tablaDividendos } from '../src/calculo/dividendos'
+import { dividendosEInvertido, dividendosPorAnio, papelQueMasCobro, tablaDividendos } from '../src/calculo/dividendos'
 import { ordenar, recorrer, type Fuentes, type Mov } from '../src/calculo/historia'
 
 const HOY = '2026-08-15'
@@ -60,5 +60,71 @@ describe('dividendos por año', () => {
       expect(e.ahora.posiciones.get(fila.ticker)!.dividendos).toBeCloseTo(fila.total, 9)
     }
     for (const y of t.anios) expect(t.totales.get(y)).toBeCloseTo(MOVS.filter((m) => m.operacion === 'Dividendo' && m.fecha.startsWith(y)).reduce((a, m) => a + m.montoUSD, 0), 9)
+  })
+})
+
+describe('gráficos «Total por año» y «Por papel y año»', () => {
+  const ratio = (fecha: string, ticker: string, cantidad: number): Mov => ({ ...compra(fecha, ticker, cantidad, 0), ratio: true })
+  const entrada = (movs: Mov[]) => ({ hoy: HOY, movs, cierres: instantaneas(movs, HOY, f), ahora: recorrer(movs, HOY, f) })
+  const INV = ordenar([
+    // KO: tres compras (una con comisión y otro CCL) y una venta parcial; sin cobros en 2023.
+    compra('2021-05-01', 'KO', 10, 100),
+    div('2022-04-01', 'KO', 3),
+    { ...compra('2022-06-01', 'KO', 10, 0), montoARS: 396_000, comisionARS: 4_000, ccl: 2000 }, // 200
+    compra('2024-02-01', 'KO', 20, 300), // 600 por 40
+    div('2024-04-01', 'KO', 5),
+    div('2024-10-01', 'KO', 6.25),
+    venta('2025-03-01', 'KO', 10, 999), // un cuarto: quedan 450
+    // XOM: vendido entero en 2025; cobra también después de vender.
+    compra('2022-03-01', 'XOM', 5, 400),
+    div('2022-09-01', 'XOM', 20),
+    venta('2025-06-01', 'XOM', 5, 450),
+    div('2025-07-01', 'XOM', 2),
+    // T: cambio de ratio (más CEDEARs, sin costo).
+    compra('2024-01-10', 'T', 2, 80),
+    ratio('2025-05-05', 'T', 6),
+    div('2025-08-01', 'T', 1),
+    // MSFT: nunca cobró; cuenta en lo invertido del total.
+    compra('2025-01-10', 'MSFT', 1, 50),
+  ])
+  const x = entrada(INV)
+  const invertido = (t?: string) => dividendosEInvertido(x, t).map((a) => a.invertido)
+
+  it('años seguidos, desde el primero con dividendos hasta el actual, los mismos para cada papel', () => {
+    const anios = ['2022', '2023', '2024', '2025', '2026']
+    for (const t of [undefined, 'KO', 'XOM', 'T']) expect(dividendosEInvertido(x, t).map((a) => a.anio)).toEqual(anios)
+    expect(dividendosEInvertido(x).map((a) => a.cierre)).toEqual(['2022-12-31', '2023-12-31', '2024-12-31', '2025-12-31', null])
+  })
+  it('los totales coinciden con la tabla «Por año (u$s)»', () => {
+    for (const en of [x, e]) {
+      const t = tablaDividendos(en.movs)
+      const a = dividendosEInvertido(en)
+      for (const c of a) expect(c.usd).toBe(t.totales.get(c.anio) ?? 0)
+      expect(a.reduce((s, c) => s + c.usd, 0)).toBeCloseTo(t.total, 9)
+      for (const fila of t.filas) {
+        const b = dividendosEInvertido(en, fila.ticker)
+        for (const c of b) expect(c.usd).toBe(fila.porAnio.get(c.anio) ?? 0)
+        expect(b.reduce((s, c) => s + c.usd, 0)).toBeCloseTo(fila.total, 9)
+      }
+    }
+  })
+  it('invertido: varias compras y venta parcial, venta total, cambio de ratio y antes de la primera compra', () => {
+    const cerca = (r: (number | null)[], esperado: (number | null)[]) => {
+      expect(r.length).toBe(esperado.length)
+      r.forEach((v, i) => (esperado[i] === null ? expect(v).toBeNull() : expect(v).toBeCloseTo(esperado[i]!, 9)))
+    }
+    cerca(invertido('KO'), [300, 300, 600, 450, 450])
+    cerca(invertido('XOM'), [400, 400, 400, 0, 0])
+    cerca(invertido('T'), [null, null, 80, 80, 80])
+    cerca(invertido(), [700, 700, 1080, 580, 580]) // la suma, con MSFT desde 2025
+  })
+  it('el papel al abrir es el que más cobró en total, en dólares', () => {
+    expect(papelQueMasCobro(INV)).toBe('XOM') // 22 contra 14,25 de KO
+    expect(papelQueMasCobro(MOVS)).toBe('KO')
+  })
+  it('sin dividendos: sin años y sin papel', () => {
+    const solo = entrada([compra('2024-01-10', 'KO', 2, 100)])
+    expect(dividendosEInvertido(solo)).toEqual([])
+    expect(papelQueMasCobro(solo.movs)).toBeNull()
   })
 })
