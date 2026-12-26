@@ -310,6 +310,7 @@ Todo en dólares. Cada operación se pasa a dólares con su propio CCL.
 ### 5.5 Pesos
 
 - Valores de hoy: CCL de hoy. Valores de una fecha pasada: CCL de esa fecha (ArgentinaDatos; si no hay dato de ese día, el último anterior; si la fuente falla, la interpolación de la sección 4).
+- **Dividendos por año** (6.3): cada dividendo, con el CCL de su fecha; «Invertido», con el CCL del 31/12 de cada año y, en el año en curso, el de hoy.
 
 ## 6. Pantallas
 
@@ -342,7 +343,7 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
   - Posición: CEDEARs, Acciones, Valor.
   - Precios: Precio promedio (u$s), Precio actual (u$s), Precio del CEDEAR ($), Ratio.
   - Resultado y dividendos: Resultado, Dividendos cobrados, Rendimiento por dividendos.
-  - Dividendos por año (solo si cobró alguno): por cada año, el total cobrado (u$s) y el rendimiento = dividendos de ese año ÷ costo de la posición al 31/12 de ese año (en el año en curso, «(en curso)», el costo actual); «—» si al cierre del año no tenía el papel. Los años más recientes arriba.
+  - Dividendos por año (solo si cobró alguno): por cada año, el total cobrado (u$s) y el rendimiento = dividendos de ese año ÷ costo de la posición al 31/12 de ese año (en el actual, el costo de hoy); «—» si al cierre del año no tenía el papel. Los años más recientes arriba.
   - Contra SPY: el papel, SPY, Diferencia y gráfico de líneas (papel, SPY e invertido).
   - Movimientos (un split o cambio de ratio, como «Split o cambio de ratio», con los CEDEARs recibidos con su signo).
   - **Pasar de papel:** deslizar a la izquierda abre el papel siguiente y a la derecha el anterior, en el mismo orden que la lista de Cartera (A-Z, Tamaño o Resultado, el que esté elegido).
@@ -364,15 +365,37 @@ Barra superior fija: título, CCL de hoy y selector u$s / $. Debajo, tres pesta�
 ### 6.3 Dividendos
 
 - Selector: Todos los años o un año.
-- **Acumulado por papel:** barras verticales de mayor a menor, un ticker por barra (texto inclinado). Tocando una barra se ve la empresa y el monto.
-- **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año.
-- **Tabla por papel:** total, últimos 12 meses y rendimiento.
-- **Por año (u$s):** papeles en filas (también los vendidos que cobraron dividendos, con el ticker en gris) y años en columnas, del más reciente al más viejo, más la columna Total; ordenada por total cobrado, de mayor a menor; al final, la fila de totales por año. La primera columna (papel) queda fija al desplazarse de costado. Siempre todos los años, en dólares (sin pasar a pesos). Los totales coinciden con el detalle de cada papel y con los movimientos (`tests/dividendos.test.ts`).
+- **Acumulado por papel:** barras verticales de mayor a menor, un ticker por barra (texto inclinado). Tocando una barra se ven debajo solo la empresa y su total (del año elegido, o de todos los años). Sin selección, debajo no se ve nada: el total está solo arriba a la derecha.
+- **Total por año** (solo con «Todos los años», arriba de la lista de totales por año): una columna por año con lo cobrado de todos los papeles (también los vendidos) y la línea «Invertido».
+  - Años seguidos, desde el primero con dividendos hasta el actual; un año sin cobros queda sin columna.
+  - **Invertido** es el costo de lo que se tenía al 31/12 de cada año (5.1); en el año en curso, el de lo que se tiene hoy. Empieza en el primer año con tenencia (o en la primera columna, si es anterior); si se vendió todo, baja a cero. Siempre visible.
+  - Dos escalas, las dos desde cero: dividendos a la izquierda e Invertido a la derecha. La línea es la gris punteada de los otros gráficos, con un borde del color de la tarjeta y un punto por año para distinguirla sobre las columnas.
+  - Debajo, un dato por renglón: sin selección, «Todos los años», Dividendos, Invertido hoy y Rendimiento 12 meses; con un año, el año, Dividendos, Invertido al 31/12 y Rendimiento (en el actual, Invertido hoy). «—» si no hubo cobros o todavía no había compras.
+  - **Rendimiento 12 meses:** el «Rendimiento por dividendos» de 5.1 de toda la cartera = dividendos de los últimos 12 meses de los papeles que hoy se tienen (los vendidos no cuentan) ÷ Invertido hoy.
+  - **Rendimiento de un año** = dividendos de ese año (todos los papeles) ÷ Invertido al 31/12 de ese año; en el año en curso, ÷ Invertido hoy.
+  - Los dos se calculan siempre en dólares (no cambian al pasar a $), con un decimal; «—» si no hubo cobros o lo invertido es cero.
+- **Calendario** del año elegido (tocar un mes muestra lo cobrado) o, con «Todos los años», total por año con su rendimiento (el mismo de «Total por año»), como monto · rendimiento.
+- **Tabla por papel:** total, últimos 12 meses y rendimiento. Se ordena tocando los encabezados:
+  - Papel, de la A a la Z; Total, 12 meses y Rendimiento, de mayor a menor. Tocar el mismo encabezado invierte el orden.
+  - Por el valor exacto, en la moneda elegida. Empates, por ticker de la A a la Z; los papeles con «—» van siempre al final, en los dos sentidos.
+  - La primera vez, alfabético. El orden elegido se guarda en el navegador y no cambia con el año, la moneda ni los precios nuevos.
+  - El encabezado activo se destaca, con una flecha (↑ ascendente, ↓ descendente) cuyo lugar está siempre reservado: las columnas no se mueven. Son botones de 44 px de alto, con teclado, e informan el orden a los lectores de pantalla (`aria-sort`).
+- **Por papel y año** (justo antes de «Por año (u$s)»): el mismo gráfico, con los mismos años y sin rendimiento, de un solo papel y su propia línea «Invertido». Siempre todos los años, aunque arriba haya uno elegido.
+  - Papel: una ventana con los que cobraron algún dividendo (también los vendidos), de mayor a menor total en la moneda elegida, con ticker, empresa y total. Tocar uno lo elige y cierra; «Atrás» cierra solo la ventana.
+  - Al abrir la app, el que más cobró en total, en dólares. La elección no se guarda.
+- **Elegir una columna** (Acumulado por papel, Total por año, Por papel y año):
+  - Tocarla la elige: las demás se atenúan. Tocar otra cambia la selección. Tocar la misma, o cualquier lugar fuera del gráfico, vuelve al total.
+  - Cambiar entre u$s y $ no quita la selección: sus datos pasan a la otra moneda.
+  - Arrastrar de costado, con el dedo o el mouse, va cambiando la columna; al soltar, la última queda elegida (soltar no cuenta como otro toque). Desplazar la pantalla no elige ni quita nada, y pasar el mouse por encima tampoco.
+  - El alto de la tarjeta no cambia: se reserva el lugar de la lectura más larga.
+- **Por año (u$s):** papeles en filas (también los vendidos que cobraron dividendos, con el ticker en gris) y años en columnas, del más reciente al más viejo, más la columna Total; ordenada por total cobrado, de mayor a menor; al final, la fila de totales por año. La primera columna (papel) queda fija al desplazarse de costado. Siempre todos los años, en dólares (sin pasar a pesos). Los totales coinciden con el detalle de cada papel, con los movimientos y con los dos gráficos por año (`tests/dividendos.test.ts`; la pantalla, en `tests/navegador/dividendos.spec.ts`).
 
 ## 7. Diseño
 
 - Mismo lenguaje visual que las otras apps: tema oscuro, acento violeta, verde para ganancia y rojo para pérdida.
-- Botones y zonas táctiles de al menos 44 px; números alineados; mismas etiquetas en toda la app.
+- Botones y zonas táctiles de al menos 44 px; mismas etiquetas en toda la app.
+- **Tablas:** la columna del papel (o la primera, si no hay papel) a la izquierda; las demás, centradas.
+- El año actual se muestra como los demás, sin «(en curso)», en toda la app.
 - Gráficos dibujados en SVG dentro de la app. Mapa con una librería libre instalada con npm (el prototipo usa el mapa mundial de jsvectormap, licencia MIT).
 - Cuando no hay datos: «Sin datos».
 - **Ícono:** cuadrado #16161a con esquinas redondeadas, una línea de evolución clara (#ececf1) y un punto violeta (#7f5af0) al final. Diseño en `scripts/icono-dibujo.mjs`; `scripts/iconos.mjs` genera `public/icono.svg` y los PNG (con `--vistas`, también vistas recortadas en círculo en `docs/iconos/`):

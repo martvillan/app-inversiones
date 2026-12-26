@@ -24,7 +24,7 @@ import { mezclar, rellenoEfectivo, SPY, tickersAPedir } from './relleno'
 import { iniciarAnalisis, pintarAnalisis } from './ui/analisis'
 import { detalle, listaVentas, ordenPapeles, pintarCartera } from './ui/cartera'
 import { iniciarDeslizar } from './ui/deslizar'
-import { iniciarDividendos, pintarDividendos } from './ui/dividendos'
+import { elegirPapelDividendos, iniciarDividendos, pintarDividendos } from './ui/dividendos'
 import { $, h, textoError, vaciar } from './ui/dom'
 import { cargarPrefs, guardarPrefs, prefs, type Pestana } from './ui/estado'
 import { aplicarTema } from './ui/tema'
@@ -95,9 +95,10 @@ function pintar() {
     if (prefs.pestana === 'cartera') pintarCartera(modelo)
     else if (prefs.pestana === 'analisis') pintarAnalisis(modelo)
     else pintarDividendos(modelo)
-    // Ventana abierta (detalle o ventas): se actualiza con los datos nuevos.
+    // Ventana abierta (detalle, ventas o papel de Dividendos): se actualiza con los datos nuevos.
     if (hojaAbierta?.startsWith('detalle-')) detalle(modelo, hojaAbierta.slice(8))
     else if (hojaAbierta === 'ventas') listaVentas(modelo)
+    else if (hojaAbierta === 'papel-dividendos') elegirPapelDividendos(modelo)
   }
   guardarPrefs()
 }
